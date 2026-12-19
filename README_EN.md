@@ -41,4 +41,4 @@ public class UserController extends BaseController<UserDTO, Long> {
 ### 📌 Behavior notes
 - `update(id, dto)` treats the path `id` as canonical and realigns entity identity before save.
 - Missing entities raise `jakarta.persistence.EntityNotFoundException` in the service layer.
-- HTTP mapping is intentionally out of scope for this library; combine with `spring-rest-error-handler` to normalize it as RFC7807 404 responses.
+- HTTP mapping is intentionally out of scope for this library; combine with [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) to normalize it as RFC 9457 / RFC 7807 404 responses.

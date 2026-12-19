@@ -41,4 +41,4 @@ public class UserController extends BaseController<UserDTO, Long> {
 ### 📌 Notas de comportamiento
 - `update(id, dto)` trata el `id` del path como canonico y realinea la identidad de la entidad antes de guardar.
 - Si no existe la entidad, el service lanza `jakarta.persistence.EntityNotFoundException`.
-- El mapeo HTTP queda fuera de alcance de esta libreria; junto con `spring-rest-error-handler` se normaliza como payload RFC7807 404.
+- El mapeo HTTP queda fuera de alcance de esta libreria; junto con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) se normaliza como payload RFC 9457 / RFC 7807 404.

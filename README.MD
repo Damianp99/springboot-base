@@ -26,7 +26,7 @@ A lightweight Java library for standardized CRUD logic in Spring Boot applicatio
 ### Service behavior contract
 - `update(id, dto)` keeps the path `id` as the source of truth.
 - Missing resources throw `jakarta.persistence.EntityNotFoundException` from the service layer.
-- HTTP error rendering is intentionally delegated to the host app or companion libraries such as `spring-rest-error-handler`.
+- HTTP error rendering is intentionally delegated to the host app or companion libraries such as [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`).
 
 ### Testing conventions
 - Structure tests with clear Arrange/Act/Assert intent.
