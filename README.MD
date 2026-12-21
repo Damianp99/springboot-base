@@ -1,6 +1,6 @@
 # Spring CRUD Base
 
-A lightweight Java library for standardized CRUD logic in Spring Boot applications. It provides generic controller and service layers, DTO mapping with ModelMapper, pagination support, and logging — designed for rapid integration and maintainable REST APIs.
+A lightweight Java library for standardized CRUD logic in Spring Boot applications. It provides generic controller and service layers, DTO mapping with ModelMapper, pagination support, and logging, so it plugs into REST APIs quickly and stays easy to maintain.
 
 ---
 
