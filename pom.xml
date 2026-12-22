@@ -8,23 +8,30 @@
 		<version>3.5.3</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.crud</groupId>
+	<groupId>io.github.damianp99</groupId>
 	<artifactId>springboot-base</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>0.1.0</version>
 	<name>springboot-base</name>
-	<description>Generic library for CRUD using Springboot, ModelMapper and Lombok</description>
-	<url/>
+	<description>Generic library for CRUD using Spring Boot, EntityMapper/ModelMapper, and Lombok</description>
+	<url>https://github.com/Damianp99/springboot-base</url>
 	<licenses>
-		<license/>
+		<license>
+			<name>MIT License</name>
+			<url>https://opensource.org/licenses/MIT</url>
+		</license>
 	</licenses>
 	<developers>
-		<developer/>
+		<developer>
+			<id>Damianp99</id>
+			<name>Damian Perez</name>
+			<url>https://github.com/Damianp99</url>
+		</developer>
 	</developers>
 	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
+		<connection>scm:git:https://github.com/Damianp99/springboot-base.git</connection>
+		<developerConnection>scm:git:ssh://github.com:Damianp99/springboot-base.git</developerConnection>
+		<tag>v0.1.0</tag>
+		<url>https://github.com/Damianp99/springboot-base</url>
 	</scm>
 	<properties>
 		<java.version>21</java.version>
@@ -54,7 +61,6 @@
 			<artifactId>modelmapper</artifactId>
 			<version>3.1.1</version>
 		</dependency>
-
 
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
