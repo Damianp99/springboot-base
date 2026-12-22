@@ -10,7 +10,9 @@ import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.util.ReflectionUtils;
 
 import java.lang.reflect.Field;
@@ -23,6 +25,10 @@ import java.util.Optional;
  * <p>Existing consumers can keep injecting {@link ModelMapper}. The legacy
  * constructor wraps that mapper in {@link ModelMapperEntityMapper}. New code
  * can inject an {@link EntityMapper} directly, including MapStruct mappers.
+ *
+ * <p>Specification queries delegate to {@link JpaSpecificationExecutor} and map
+ * results through {@link EntityMapper}. Repositories that only extend
+ * {@link JpaRepository} keep working for the original CRUD methods.
  *
  * @param <T> entity type
  * @param <DTO> DTO type
@@ -96,6 +102,17 @@ public abstract class BaseServiceImpl<T, DTO, ID> implements BaseService<DTO, ID
     public Page<DTO> findAll(Pageable pageable) {
         log.info("Fetching page of {}", entityClass.getSimpleName());
         return repository.findAll(pageable).map(entityMapper::toDto);
+    }
+
+    @Override
+    public Page<DTO> findAll(Specification<?> spec, Pageable pageable) {
+        log.info("Fetching filtered page of {}", entityClass.getSimpleName());
+        return specificationExecutor().findAll(typedSpecification(spec), pageable).map(entityMapper::toDto);
+    }
+
+    @Override
+    public long count(Specification<?> spec) {
+        return specificationExecutor().count(typedSpecification(spec));
     }
 
     @Override
@@ -197,6 +214,36 @@ public abstract class BaseServiceImpl<T, DTO, ID> implements BaseService<DTO, ID
      */
     protected void afterDelete(ID id) {
         // no-op
+    }
+
+    /**
+     * Resolves a specification executor from the injected repository.
+     *
+     * <p>{@code BaseRepository} implements {@link JpaSpecificationExecutor}.
+     * Plain {@link JpaRepository} instances remain valid for CRUD methods that
+     * do not use specifications.
+     *
+     * @return specification executor for the entity type
+     */
+    @SuppressWarnings("unchecked")
+    private JpaSpecificationExecutor<T> specificationExecutor() {
+        if (repository instanceof JpaSpecificationExecutor<?>) {
+            return (JpaSpecificationExecutor<T>) repository;
+        }
+        throw new IllegalStateException(
+                "Specification queries require a repository that implements JpaSpecificationExecutor. "
+                        + "Extend BaseRepository or add JpaSpecificationExecutor to the repository interface.");
+    }
+
+    /**
+     * Casts a service-level specification to the entity type of this implementation.
+     *
+     * @param spec specification supplied by the caller, may be {@code null}
+     * @return specification typed to the entity
+     */
+    @SuppressWarnings("unchecked")
+    private Specification<T> typedSpecification(Specification<?> spec) {
+        return (Specification<T>) spec;
     }
 
     /**
