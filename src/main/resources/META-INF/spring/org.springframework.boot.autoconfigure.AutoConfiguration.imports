@@ -1,1 +1,2 @@
 com.crud.springboot_base.config.ModelMapperConfig
+com.crud.springboot_base.config.EntityMapperAutoConfiguration
