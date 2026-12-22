@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- Documentation refreshed to match the current code: new README.md, endpoint table, constructor and hook signatures, coverage thresholds, and no icons in Markdown files.
+
 ### Added
 - `BaseRepository<E, ID>` extending `JpaRepository` and `JpaSpecificationExecutor` for dynamic filtering.
 - `BaseService#findAll(Specification, Pageable)` and `BaseService#count(Specification)` with DTO mapping through `EntityMapper`.

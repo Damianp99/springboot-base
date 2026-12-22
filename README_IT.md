@@ -4,9 +4,9 @@ Libreria generica per la gestione CRUD in Spring Boot con supporto a DTO, Entity
 
 ---
 
-## 🇮🇹 Italiano
+## Italiano
 
-### 📚 Descrizione
+### Descrizione
 Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che fornisce un'astrazione standardizzata per gestire le operazioni CRUD tramite controller e servizi generici, con supporto per:
 
 - Mapping Entity e DTO tramite `EntityMapper`, con adapter ModelMapper predefinito
@@ -17,11 +17,11 @@ Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che forni
 - Hook di ciclo di vita su create, update e delete
 - Override semplice per controller o logiche custom
 
-### 🚀 Requisiti
+### Requisiti
 - Java 21 o superiore
-- Spring Boot 3.3+
+- Spring Boot 3.5.x
 
-### ⚙️ Installazione
+### Installazione
 ```xml
 <dependency>
   <groupId>com.crud</groupId>
@@ -30,7 +30,7 @@ Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che forni
 </dependency>
 ```
 
-### 🛠 Integrazione
+### Integrazione
 1. Estendi `BaseServiceImpl<T, DTO, ID>` per la logica CRUD
 2. Estendi `BaseController<DTO, ID>` per i controller
 3. Inietta `ModelMapper` (già configurato tramite auto-config) oppure un `EntityMapper` custom
@@ -38,7 +38,7 @@ Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che forni
 5. Sovrascrivi gli hook di ciclo di vita quando create, update o delete richiedono logica di dominio aggiuntiva
 6. Estendi `BaseAuditableEntity` solo se servono auditing o optimistic locking, poi abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true`
 
-### 🌐 Esempio
+### Esempio
 ```java
 @RestController
 @RequestMapping("/api/users")
@@ -49,7 +49,7 @@ public class UserController extends BaseController<UserDTO, Long> {
 }
 ```
 
-### 📌 Note di comportamento
+### Note di comportamento
 - `update(id, dto)` considera canonico l'`id` del path e riallinea l'identita dell'entita prima del salvataggio.
 - Se la risorsa non esiste, il service solleva `jakarta.persistence.EntityNotFoundException`.
 - Create, update e delete invocano hook protetti intorno alla persistenza.

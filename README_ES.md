@@ -1,6 +1,6 @@
-## 🇪🇸 Español
+## Español
 
-### 📚 Descripción
+### Descripción
 Spring CRUD Base es una biblioteca modular para aplicaciones Spring Boot que proporciona una abstracción estandarizada para operaciones CRUD a través de servicios y controladores genéricos. Incluye:
 
 - Mapeo Entity y DTO con `EntityMapper`, con adaptador ModelMapper por defecto
@@ -11,11 +11,11 @@ Spring CRUD Base es una biblioteca modular para aplicaciones Spring Boot que pro
 - Hooks de ciclo de vida en create, update y delete
 - Estructura fácilmente extensible
 
-### 🚀 Requisitos
+### Requisitos
 - Java 21+
-- Spring Boot 3.3+
+- Spring Boot 3.5.x
 
-### ⚙️ Instalación
+### Instalación
 ```xml
 <dependency>
   <groupId>com.crud</groupId>
@@ -24,7 +24,7 @@ Spring CRUD Base es una biblioteca modular para aplicaciones Spring Boot que pro
 </dependency>
 ```
 
-### 🛠 Integración
+### Integración
 1. Extiende `BaseServiceImpl<T, DTO, ID>` para la lógica
 2. Extiende `BaseController<DTO, ID>` para los controladores REST
 3. Inyecta `ModelMapper` configurado automáticamente o un `EntityMapper` propio
@@ -32,7 +32,7 @@ Spring CRUD Base es una biblioteca modular para aplicaciones Spring Boot que pro
 5. Sobrescribe los hooks de ciclo de vida cuando create, update o delete necesiten lógica de dominio adicional
 6. Extiende `BaseAuditableEntity` solo si hacen falta auditoria u optimistic locking, y entonces activa `@EnableJpaAuditing` o define `springboot-base.jpa.auditing.enabled=true`
 
-### 🌐 Ejemplo
+### Ejemplo
 ```java
 @RestController
 @RequestMapping("/api/users")
@@ -43,7 +43,7 @@ public class UserController extends BaseController<UserDTO, Long> {
 }
 ```
 
-### 📌 Notas de comportamiento
+### Notas de comportamiento
 - `update(id, dto)` trata el `id` del path como canonico y realinea la identidad de la entidad antes de guardar.
 - Si no existe la entidad, el service lanza `jakarta.persistence.EntityNotFoundException`.
 - Create, update y delete invocan hooks protegidos alrededor de la persistencia.
