@@ -5,7 +5,7 @@ import org.modelmapper.ModelMapper;
 import java.util.Objects;
 
 /**
- * {@link EntityMapperFactory} that creates {@link ModelMapperEntityMapper} instances.
+ * Default {@link EntityMapperFactory} backed by a shared {@link ModelMapper}.
  */
 public class ModelMapperEntityMapperFactory implements EntityMapperFactory {
 
@@ -18,6 +18,11 @@ public class ModelMapperEntityMapperFactory implements EntityMapperFactory {
     @Override
     public <E, D> EntityMapper<E, D> create(Class<E> entityClass, Class<D> dtoClass) {
         return new ModelMapperEntityMapper<>(modelMapper, entityClass, dtoClass);
+    }
+
+    @Override
+    public <E, C, U, R> CrudEntityMapper<E, C, U, R> createCrud(Class<E> entityClass, Class<R> responseDtoClass) {
+        return new ModelMapperCrudEntityMapper<>(modelMapper, entityClass, responseDtoClass);
     }
 
     /**
