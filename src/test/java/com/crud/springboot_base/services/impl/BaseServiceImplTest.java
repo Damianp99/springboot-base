@@ -148,7 +148,7 @@ class BaseServiceImplTest {
 
         @Test
         void whenEntityMissing_thenThrowsEntityNotFound() {
-            when(repository.existsById(10L)).thenReturn(false);
+            when(repository.findById(10L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.deleteById(10L))
                     .isInstanceOf(EntityNotFoundException.class)
@@ -158,7 +158,7 @@ class BaseServiceImplTest {
 
         @Test
         void whenEntityExists_thenDeletesById() {
-            when(repository.existsById(10L)).thenReturn(true);
+            when(repository.findById(10L)).thenReturn(Optional.of(new TestEntity(10L, "to-delete")));
 
             service.deleteById(10L);
 
