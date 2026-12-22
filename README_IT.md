@@ -1,6 +1,6 @@
 # Spring CRUD Base
 
-Libreria generica per la gestione CRUD in Spring Boot con supporto a DTO, ModelMapper, paginazione e logging.
+Libreria generica per la gestione CRUD in Spring Boot con supporto a DTO, EntityMapper, paginazione e logging.
 
 ---
 
@@ -9,9 +9,10 @@ Libreria generica per la gestione CRUD in Spring Boot con supporto a DTO, ModelM
 ### 📚 Descrizione
 Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che fornisce un'astrazione standardizzata per gestire le operazioni CRUD tramite controller e servizi generici, con supporto per:
 
-- Mapping Entity ↔ DTO tramite ModelMapper
+- Mapping Entity e DTO tramite `EntityMapper`, con adapter ModelMapper predefinito
 - Logging automatico con Slf4j
 - Paginazione REST `Pageable`
+- Hook di ciclo di vita su create, update e delete
 - Override semplice per controller o logiche custom
 
 ### 🚀 Requisiti
@@ -30,8 +31,9 @@ Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che forni
 ### 🛠 Integrazione
 1. Estendi `BaseServiceImpl<T, DTO, ID>` per la logica CRUD
 2. Estendi `BaseController<DTO, ID>` per i controller
-3. Inietta `ModelMapper` (già configurato tramite auto-config)
+3. Inietta `ModelMapper` (già configurato tramite auto-config) oppure un `EntityMapper` custom
 4. Aggiungi DTO e repository per ogni entità
+5. Sovrascrivi gli hook di ciclo di vita quando create, update o delete richiedono logica di dominio aggiuntiva
 
 ### 🌐 Esempio
 ```java
@@ -47,4 +49,6 @@ public class UserController extends BaseController<UserDTO, Long> {
 ### 📌 Note di comportamento
 - `update(id, dto)` considera canonico l'`id` del path e riallinea l'identita dell'entita prima del salvataggio.
 - Se la risorsa non esiste, il service solleva `jakarta.persistence.EntityNotFoundException`.
+- Create, update e delete invocano hook protetti intorno alla persistenza.
+- Fornisci `EntityMapperFactory` o `EntityMapper` per sostituire l'adapter ModelMapper predefinito, inclusi mapper MapStruct.
 - La traduzione HTTP e fuori scope per questa libreria; in combinazione con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) viene normalizzata in payload RFC 9457 / RFC 7807 404.

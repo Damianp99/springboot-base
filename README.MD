@@ -6,10 +6,11 @@ A lightweight Java library for standardized CRUD logic in Spring Boot applicatio
 
 ## 📦 Features
 - Generic `BaseService` and `BaseController` for reusable CRUD endpoints
-- Entity ↔ DTO mapping via **ModelMapper**
+- Entity and DTO mapping via `EntityMapper`, with a default **ModelMapper** adapter
 - REST pagination via Spring's `Pageable`
 - Built-in logging with **Slf4j**
-- Auto-configuration for `ModelMapper` with consumer override support
+- Auto-configuration for `ModelMapper` and `EntityMapperFactory` with consumer override support
+- Lifecycle hooks on create, update, and delete for subclass customization
 - Minimal setup, easily extended
 
 ## 🚀 Quick Setup
@@ -21,12 +22,18 @@ A lightweight Java library for standardized CRUD logic in Spring Boot applicatio
 </dependency>
 ```
 
-> No extra configuration needed. Just extend the base classes and inject `ModelMapper`.
+> No extra configuration needed. Extend the base classes and inject `ModelMapper`, or inject a custom `EntityMapper`.
 
 ### Service behavior contract
 - `update(id, dto)` keeps the path `id` as the source of truth.
 - Missing resources throw `jakarta.persistence.EntityNotFoundException` from the service layer.
+- `BaseServiceImpl` invokes `beforeCreate` / `afterCreate`, `beforeUpdate` / `afterUpdate`, and `beforeDelete` / `afterDelete` around persistence.
 - HTTP error rendering is intentionally delegated to the host app or companion libraries such as [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`).
+
+### Mapping
+- Default mapping uses ModelMapper through `ModelMapperEntityMapper`.
+- Provide an `EntityMapperFactory` bean to replace the default factory.
+- Implement `EntityMapper<E, D>` (for example with MapStruct) and pass it to the `BaseServiceImpl` constructor.
 
 ### Testing conventions
 - Structure tests with clear Arrange/Act/Assert intent.
