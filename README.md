@@ -1,24 +1,26 @@
 # Spring CRUD Base
 
-A lightweight Java library for standardized CRUD logic in Spring Boot applications. It provides generic controller and service layers, entity and DTO mapping, pagination, specification filtering, optional JPA auditing, and lifecycle hooks, so a REST resource can be wired with very little code and still be extended where the domain needs it.
+A lightweight Java 21 library for standardized CRUD logic in Spring Boot 3.5.3 applications. It provides generic controller and service layers (both single-DTO and separated Create/Update/Response DTOs), partial updates via PATCH, Bean Validation groups (`OnCreate`, `OnUpdate`), entity and DTO mapping, pagination, specification filtering, optional JPA auditing, and lifecycle hooks.
 
 Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release notes: [CHANGELOG](CHANGELOG.md).
 
 ## Features
 
-- Generic `BaseService` / `BaseServiceImpl` and `BaseController` for reusable CRUD endpoints
-- Entity and DTO mapping through `EntityMapper`, with a default ModelMapper adapter
+- Generic `BaseService` / `BaseServiceImpl` and `BaseController` for single-DTO CRUD endpoints
+- Optional separated DTO hierarchy (`BaseCrudService`, `BaseCrudServiceImpl`, `BaseCrudController`, `CrudEntityMapper`) for distinct `CreateDTO`, `UpdateDTO`, and `ResponseDTO` types
+- Partial updates via `PATCH /{id}`, copying only non-null properties (supports both POJOs and Java records)
+- Bean Validation groups `OnCreate` and `OnUpdate` (extending `Default`) wired into `POST` and `PUT`
+- Entity and DTO mapping through `EntityMapper` / `CrudEntityMapper`, with a default ModelMapper adapter
 - REST pagination through Spring's `Pageable`
 - Dynamic filtering through `BaseRepository` and `JpaSpecificationExecutor`
 - Optional `BaseAuditableEntity` with auditing timestamps and optimistic locking
-- Logging with Slf4j
-- Auto-configuration for `ModelMapper`, `EntityMapperFactory` and opt-in JPA auditing, all of which back off when the application defines its own beans
-- Lifecycle hooks around create, update, and delete
+- Auto-configuration for `ModelMapper`, `EntityMapperFactory`, and opt-in JPA auditing, all backing off when the application defines its own beans
+- Lifecycle hooks around create, update, patch, and delete
 
 ## Requirements
 
 - Java 21
-- Spring Boot 3.5.x (built against 3.5.3)
+- Spring Boot 3.5.3
 - Spring Data JPA, Spring Web, and Bean Validation (pulled in by the library)
 - ModelMapper 3.1.1
 
@@ -26,15 +28,15 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 
 ```xml
 <dependency>
-  <groupId>com.crud</groupId>
+  <groupId>io.github.damianp99</groupId>
   <artifactId>springboot-base</artifactId>
-  <version>0.0.1-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
 No extra configuration is needed: the auto-configurations are registered in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
 
-## Quick start
+## Quick start (single DTO)
 
 ```java
 public interface UserRepository extends BaseRepository<User, Long> {
@@ -56,56 +58,79 @@ public class UserController extends BaseController<UserDTO, Long> {
 }
 ```
 
+## Separated DTOs (Create / Update / Response)
+
+When create, update, and response contracts differ, extend `BaseCrudServiceImpl` and `BaseCrudController` directly. Single-DTO classes (`BaseController`, `BaseService`, `BaseServiceImpl`) specialize these types, so existing code remains 100% compatible.
+
+```java
+@Service
+public class ProductService
+        extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductService(ProductRepository repository, ModelMapper mapper) {
+        super(repository, mapper, Product.class, ProductResponseDto.class);
+    }
+}
+
+@RestController
+@RequestMapping("/api/products")
+public class ProductController
+        extends BaseCrudController<CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductController(ProductService service) {
+        super(service);
+    }
+}
+```
+
 ## Endpoints
 
-`BaseController<DTO, ID>` exposes:
+`BaseCrudController<CREATE_DTO, UPDATE_DTO, RESPONSE_DTO, ID>` (and `BaseController<DTO, ID>`) exposes:
 
 | Method | Path | Result |
 | --- | --- | --- |
-| GET | `/` | `Page<DTO>`, driven by `Pageable` (`page`, `size`, `sort`) |
-| GET | `/{id}` | 200 with the DTO, or 404 when not found |
-| POST | `/` | 201 with the created DTO (body validated with `@Valid`) |
-| PUT | `/{id}` | 200 with the updated DTO (body validated with `@Valid`) |
+| GET | `/` | `Page<RESPONSE_DTO>`, driven by `Pageable` (`page`, `size`, `sort`) |
+| GET | `/{id}` | 200 with the response DTO, or 404 when not found |
+| POST | `/` | 201 with the created DTO (validated with `@Validated(OnCreate.class)`) |
+| PUT | `/{id}` | 200 with the updated DTO (validated with `@Validated(OnUpdate.class)`) |
+| PATCH | `/{id}` | 200 with the partially updated DTO (only non-null fields applied) |
 | DELETE | `/{id}` | 204 No Content |
+
+## Validation groups
+
+- `com.crud.springboot_base.validation.OnCreate` and `com.crud.springboot_base.validation.OnUpdate` both extend `jakarta.validation.groups.Default`.
+- Constraints without an explicit `groups` attribute continue to run on both `POST` and `PUT`.
+- Constraints annotated with `groups = OnCreate.class` run only on `POST`; constraints annotated with `groups = OnUpdate.class` run only on `PUT`.
+- `PATCH /{id}` does not enforce `OnCreate` or `OnUpdate` full-DTO constraints so callers can send only the fields they want to change.
 
 ## Service behavior contract
 
-`BaseService<DTO, ID>` declares `findAll(Pageable)`, `findAll(Specification, Pageable)`, `count(Specification)`, `findById(ID)`, `save(DTO)`, `update(ID, DTO)` and `deleteById(ID)`.
+`BaseCrudService` (and `BaseService`) declares `findAll(Pageable)`, `findAll(Specification, Pageable)`, `count(Specification)`, `findById(ID)`, `save(CREATE_DTO)`, `update(ID, UPDATE_DTO)`, `patch(ID, UPDATE_DTO)`, and `deleteById(ID)`.
 
-- `update(id, dto)` treats the path `id` as the source of truth and realigns the entity identity before saving.
-- `update` and `deleteById` throw `jakarta.persistence.EntityNotFoundException` when the resource does not exist.
-- `BaseServiceImpl` calls protected hooks around persistence. They do nothing by default:
-  - `beforeCreate(DTO dto, T entity)` and `afterCreate(T savedEntity)`
-  - `beforeUpdate(ID id, DTO dto, T existingEntity)` and `afterUpdate(T savedEntity)`
+- `update(id, dto)` and `patch(id, dto)` treat the path `id` as canonical and realign the entity identity before saving.
+- `patch(id, dto)` delegates to `CrudEntityMapper#patchEntity`, which defaults to `PatchUtils.copyNonNullProperties(dto, entity)` (copying only non-null fields from POJOs or Java records).
+- `update`, `patch`, and `deleteById` throw `jakarta.persistence.EntityNotFoundException` when the resource does not exist.
+- `BaseCrudServiceImpl` calls protected no-op hooks around persistence:
+  - `beforeCreate(CREATE_DTO dto, T entity)` and `afterCreate(T savedEntity)`
+  - `beforeUpdate(ID id, UPDATE_DTO dto, T existingEntity)` and `afterUpdate(T savedEntity)`
+  - `beforePatch(ID id, UPDATE_DTO dto, T existingEntity)` and `afterPatch(T savedEntity)`
   - `beforeDelete(ID id, T existingEntity)` and `afterDelete(ID id)`
 
 ## Mapping
 
 - `ModelMapperConfig` registers a `ModelMapper` bean (field matching, private field access, `STRICT` matching strategy) unless the application already defines one.
 - `EntityMapperAutoConfiguration` registers a `ModelMapperEntityMapperFactory` as `EntityMapperFactory` unless the application provides its own.
-- `BaseServiceImpl` has two constructors: `(JpaRepository, ModelMapper, Class<T>, Class<DTO>)`, which wraps the mapper in `ModelMapperEntityMapper`, and `(JpaRepository, EntityMapper<T, DTO>, Class<T>, Class<DTO>)` for a custom mapper, for example one built with MapStruct.
-- `EntityMapper<E, D>` defines `toDto`, `toEntity` and `updateEntity`.
+- `BaseServiceImpl` accepts either `ModelMapper` or a custom `EntityMapper<T, DTO>` (for example MapStruct). `BaseCrudServiceImpl` accepts either `ModelMapper` or a custom `CrudEntityMapper<T, C, U, R>`.
+- `CrudEntityMapper` defines `toDto`, `toEntity`, `updateEntity`, and default `patchEntity`.
 
 ## Filtering
 
 - Extend `BaseRepository<E, ID>` to get `JpaRepository` and `JpaSpecificationExecutor` in one interface.
-- Call `findAll(spec, pageable)` or `count(spec)` on the service. Results are mapped through `EntityMapper`.
-- These two methods require a repository that implements `JpaSpecificationExecutor`. Repositories that only extend `JpaRepository` keep working with `findAll(Pageable)` and the other CRUD methods.
+- Call `findAll(spec, pageable)` or `count(spec)` on the service. Results are mapped through the configured mapper.
+- Repositories that only extend `JpaRepository` keep working with `findAll(Pageable)` and the other CRUD methods.
 
 ## Auditing
 
-- Extend `BaseAuditableEntity` only on entities that need `createdAt`, `updatedAt` (`Instant`) and a `@Version` field for optimistic locking.
-- Entities that do not extend it keep their current mapping.
-- Auditing is opt-in, which keeps slice tests such as `@WebMvcTest` free of auditing infrastructure. Enable it in the application:
-
-```java
-@SpringBootApplication
-@EnableJpaAuditing
-public class Application {
-}
-```
-
-or set the property handled by `JpaAuditingAutoConfiguration`:
+- Extend `BaseAuditableEntity` only on entities that need `createdAt`, `updatedAt` (`Instant`), and a `@Version` field for optimistic locking.
+- Auditing is opt-in, keeping slice tests such as `@WebMvcTest` free of auditing infrastructure. Enable it with `@EnableJpaAuditing` or:
 
 ```properties
 springboot-base.jpa.auditing.enabled=true
@@ -117,8 +142,5 @@ HTTP error rendering is left to the host application. To turn `EntityNotFoundExc
 
 ## Testing
 
-- Run `./mvnw verify`. Tests use JUnit 5, AssertJ, Mockito and an in-memory H2 database for `@DataJpaTest` cases.
+- Run `./mvnw verify`. Tests use JUnit 5, AssertJ, Mockito, MockMvc, and an in-memory H2 database for `@DataJpaTest` cases.
 - JaCoCo enforces at least 75% line coverage and 65% branch coverage on the bundle.
-- Structure tests with clear Arrange/Act/Assert intent and use `@Nested` to model behavior contexts.
-- Use Mockito verification only for meaningful interactions, not implementation details.
-- Keep one web-level compatibility test for cross-library contracts and focused unit tests for service branches.

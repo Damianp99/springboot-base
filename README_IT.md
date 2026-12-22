@@ -1,45 +1,50 @@
 # Spring CRUD Base
 
-Libreria generica per la gestione CRUD in Spring Boot con supporto a DTO, EntityMapper, paginazione e logging.
+Libreria Java 21 per standardizzare la logica CRUD in applicazioni Spring Boot 3.5.3. Offre controller e service generici (sia a DTO singolo sia con DTO separati Create/Update/Response), aggiornamenti parziali via PATCH, gruppi di validazione Bean Validation (`OnCreate`, `OnUpdate`), mapping configurabile, paginazione, filtri con Specification, auditing JPA opzionale e hook di ciclo di vita.
 
----
+Altre lingue: [English](README.md), [Espanol](README_ES.md). Note di rilascio: [CHANGELOG](CHANGELOG.md).
 
-## Italiano
+## Funzionalita
 
-### Descrizione
-Spring CRUD Base è una libreria modulare per applicazioni Spring Boot che fornisce un'astrazione standardizzata per gestire le operazioni CRUD tramite controller e servizi generici, con supporto per:
-
-- Mapping Entity e DTO tramite `EntityMapper`, con adapter ModelMapper predefinito
-- Logging automatico con Slf4j
-- Paginazione REST `Pageable`
-- Filtri dinamici con `BaseRepository` e `JpaSpecificationExecutor`
+- `BaseService` / `BaseServiceImpl` e `BaseController` generici per endpoint CRUD a DTO singolo
+- Gerarchia opzionale a DTO separati (`BaseCrudService`, `BaseCrudServiceImpl`, `BaseCrudController`, `CrudEntityMapper`) per `CreateDTO`, `UpdateDTO` e `ResponseDTO`
+- Aggiornamenti parziali tramite `PATCH /{id}` con copia dei soli campi non null (supporta POJO e record Java)
+- Gruppi Bean Validation `OnCreate` e `OnUpdate` (estendono `Default`) cablati su `POST` e `PUT`
+- Mapping Entity/DTO tramite `EntityMapper` / `CrudEntityMapper`, con adapter ModelMapper predefinito
+- Paginazione REST con `Pageable`
+- Filtri dinamici tramite `BaseRepository` e `JpaSpecificationExecutor`
 - `BaseAuditableEntity` opzionale con timestamp di auditing e optimistic locking
-- Hook di ciclo di vita su create, update e delete
-- Override semplice per controller o logiche custom
+- Auto-configurazione per `ModelMapper`, `EntityMapperFactory` e auditing JPA opt-in
+- Hook di ciclo di vita su create, update, patch e delete
 
-### Requisiti
-- Java 21 o superiore
-- Spring Boot 3.5.x
+## Requisiti
 
-### Installazione
+- Java 21
+- Spring Boot 3.5.3
+
+## Installazione
+
 ```xml
 <dependency>
-  <groupId>com.crud</groupId>
+  <groupId>io.github.damianp99</groupId>
   <artifactId>springboot-base</artifactId>
-  <version>0.0.1-SNAPSHOT</version>
+  <version>0.1.0</version>
 </dependency>
 ```
 
-### Integrazione
-1. Estendi `BaseServiceImpl<T, DTO, ID>` per la logica CRUD
-2. Estendi `BaseController<DTO, ID>` per i controller
-3. Inietta `ModelMapper` (già configurato tramite auto-config) oppure un `EntityMapper` custom
-4. Aggiungi DTO e repository per ogni entità. Preferisci `BaseRepository` quando servono query con specification
-5. Sovrascrivi gli hook di ciclo di vita quando create, update o delete richiedono logica di dominio aggiuntiva
-6. Estendi `BaseAuditableEntity` solo se servono auditing o optimistic locking, poi abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true`
+## Integrazione rapida (DTO singolo)
 
-### Esempio
 ```java
+public interface UserRepository extends BaseRepository<User, Long> {
+}
+
+@Service
+public class UserService extends BaseServiceImpl<User, UserDTO, Long> {
+    public UserService(UserRepository repository, ModelMapper mapper) {
+        super(repository, mapper, User.class, UserDTO.class);
+    }
+}
+
 @RestController
 @RequestMapping("/api/users")
 public class UserController extends BaseController<UserDTO, Long> {
@@ -49,11 +54,46 @@ public class UserController extends BaseController<UserDTO, Long> {
 }
 ```
 
-### Note di comportamento
-- `update(id, dto)` considera canonico l'`id` del path e riallinea l'identita dell'entita prima del salvataggio.
-- Se la risorsa non esiste, il service solleva `jakarta.persistence.EntityNotFoundException`.
-- Create, update e delete invocano hook protetti intorno alla persistenza.
-- Fornisci `EntityMapperFactory` o `EntityMapper` per sostituire l'adapter ModelMapper predefinito, inclusi mapper MapStruct.
+## DTO separati (Create / Update / Response)
+
+Quando i contratti di creazione, aggiornamento e risposta sono distinti, estendi `BaseCrudServiceImpl` e `BaseCrudController`. Le classi a DTO singolo restano retrocompatibili al 100%.
+
+```java
+@Service
+public class ProductService
+        extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductService(ProductRepository repository, ModelMapper mapper) {
+        super(repository, mapper, Product.class, ProductResponseDto.class);
+    }
+}
+
+@RestController
+@RequestMapping("/api/products")
+public class ProductController
+        extends BaseCrudController<CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductController(ProductService service) {
+        super(service);
+    }
+}
+```
+
+## Endpoint esposti
+
+| Metodo | Path | Risultato |
+| --- | --- | --- |
+| GET | `/` | `Page<RESPONSE_DTO>` paginato con `Pageable` |
+| GET | `/{id}` | 200 con il DTO, oppure 404 se non trovato |
+| POST | `/` | 201 con il DTO creato (`@Validated(OnCreate.class)`) |
+| PUT | `/{id}` | 200 con il DTO aggiornato (`@Validated(OnUpdate.class)`) |
+| PATCH | `/{id}` | 200 con aggiornamento parziale (solo campi non null) |
+| DELETE | `/{id}` | 204 No Content |
+
+## Note di comportamento
+
+- `OnCreate` e `OnUpdate` estendono `jakarta.validation.groups.Default`: i vincoli senza gruppo continuano a valere su `POST` e `PUT`, mentre i vincoli con gruppo si applicano solo all'operazione corrispondente.
+- `update(id, dto)` e `patch(id, dto)` considerano canonico l'`id` del path e riallineano l'identita dell'entita prima del salvataggio.
+- `update`, `patch` e `deleteById` sollevano `jakarta.persistence.EntityNotFoundException` se la risorsa non esiste.
+- `BaseCrudServiceImpl` espone hook protetti intorno alla persistenza: `beforeCreate`/`afterCreate`, `beforeUpdate`/`afterUpdate`, `beforePatch`/`afterPatch`, `beforeDelete`/`afterDelete`.
 - `findAll(spec, pageable)` e `count(spec)` richiedono un repository che implementa `JpaSpecificationExecutor`, in genere `BaseRepository`.
-- L'auditing JPA e opt-in. Abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true` quando le entita estendono `BaseAuditableEntity`. La libreria non attiva l'auditing di default.
-- La traduzione HTTP e fuori scope per questa libreria; in combinazione con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) viene normalizzata in payload RFC 9457 / RFC 7807 404.
+- L'auditing JPA e opt-in: abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true`.
+- La resa HTTP degli errori e affidata all'applicazione host; in combinazione con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) viene normalizzata in risposte RFC 9457 / RFC 7807.
