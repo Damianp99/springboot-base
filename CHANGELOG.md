@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 ### Added
+- `BaseRepository<E, ID>` extending `JpaRepository` and `JpaSpecificationExecutor` for dynamic filtering.
+- `BaseService#findAll(Specification, Pageable)` and `BaseService#count(Specification)` with DTO mapping through `EntityMapper`.
+- Optional `BaseAuditableEntity` mapped superclass with `createdAt`, `updatedAt`, and `@Version` optimistic locking.
+- Opt-in `JpaAuditingAutoConfiguration`, enabled with `springboot-base.jpa.auditing.enabled=true`, without turning auditing on by default.
+- Unit and `@DataJpaTest` coverage for specification filtering, auditing timestamps, and optimistic locking failures.
 - `EntityMapper<E, D>` abstraction with `toDto`, `toEntity`, and `updateEntity`.
 - Default `ModelMapperEntityMapper` adapter and `EntityMapperFactory` auto-configuration with `@ConditionalOnMissingBean` back-off.
 - `BaseServiceImpl` lifecycle hooks: `beforeCreate`, `afterCreate`, `beforeUpdate`, `afterUpdate`, `beforeDelete`, and `afterDelete`.
