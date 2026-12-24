@@ -1,6 +1,6 @@
 # Spring CRUD Base
 
-A lightweight Java 21 library for standardized CRUD logic in Spring Boot 3.5.3 applications. It provides generic controller and service layers (both single-DTO and separated Create/Update/Response DTOs), partial updates via PATCH, Bean Validation groups (`OnCreate`, `OnUpdate`), entity and DTO mapping, pagination, specification filtering, optional JPA auditing, and lifecycle hooks.
+A lightweight Java 21 library for standardized CRUD logic in Spring Boot 3.5.3 applications. It provides generic controller and service layers (both single-DTO and separated Create/Update/Response DTOs), partial updates via PATCH, Bean Validation groups (`OnCreate`, `OnUpdate`), entity and DTO mapping, pagination, specification filtering, optional JPA auditing, opt-in soft delete, and lifecycle hooks.
 
 Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release notes: [CHANGELOG](CHANGELOG.md).
 
@@ -14,6 +14,7 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 - REST pagination through Spring's `Pageable`
 - Dynamic filtering through `BaseRepository` and `JpaSpecificationExecutor`
 - Optional `BaseAuditableEntity` with auditing timestamps and optimistic locking
+- Opt-in soft delete through `BaseSoftDeletableEntity`, with automatic filtering of deleted rows, `restore`, and `hardDelete`
 - Auto-configuration for `ModelMapper`, `EntityMapperFactory`, and opt-in JPA auditing, all backing off when the application defines its own beans
 - Lifecycle hooks around create, update, patch, and delete
 
@@ -134,6 +135,40 @@ public class ProductController
 
 ```properties
 springboot-base.jpa.auditing.enabled=true
+```
+
+## Soft delete (opt-in)
+
+- Extend `BaseSoftDeletableEntity` (which extends `BaseAuditableEntity` and implements `SoftDeletable`) on entities that should be deleted logically. The table needs nullable `deleted_at` and `deleted_by` columns.
+- For these entities, `deleteById(id)` does not remove the row: it sets `deletedAt` to the current instant (or to the configured `DateTimeProvider`) and `deletedBy` when an `AuditorAware<?>` is configured through the protected `setAuditorAware` setter, then runs the usual `beforeDelete` / `afterDelete` hooks.
+- `findById`, `findAll(Pageable)`, `findAll(Specification, Pageable)`, and `count(Specification)` automatically exclude soft-deleted rows. `update`, `patch`, and a second `deleteById` on a soft-deleted row raise `EntityNotFoundException`, exactly as for a missing id.
+- `restore(id)` clears `deletedAt` and `deletedBy` and returns the response DTO. It raises `EntityNotFoundException` when the id does not exist and `UnsupportedOperationException` when the entity type is not soft-deletable.
+- `hardDelete(id)` physically removes the row, including one that was already soft-deleted. It is meant for administrative or GDPR erasure flows.
+- `SoftDeleteSpecifications.notDeleted()` and `SoftDeleteSpecifications.onlyDeleted()` are available for custom queries, for example to list rows in the deleted state.
+- Soft-deletable entities need a repository that implements `JpaSpecificationExecutor`, normally `BaseRepository`, because the automatic filter is applied through specifications.
+- Entities that do not implement `SoftDeletable` keep physical deletion and unchanged queries.
+
+```java
+@Entity
+public class Document extends BaseSoftDeletableEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String title;
+}
+
+@Service
+public class DocumentService extends BaseServiceImpl<Document, DocumentDto, Long> {
+    public DocumentService(DocumentRepository repository, ModelMapper mapper,
+                           AuditorAware<String> auditorAware) {
+        super(repository, mapper, Document.class, DocumentDto.class);
+        setAuditorAware(auditorAware);
+    }
+}
+
+// service.deleteById(id);  soft delete
+// service.restore(id);     undo the soft delete
+// service.hardDelete(id);  physical removal
 ```
 
 ## Error handling

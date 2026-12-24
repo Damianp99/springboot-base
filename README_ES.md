@@ -1,6 +1,6 @@
 # Spring CRUD Base
 
-Biblioteca Java 21 para estandarizar la logica CRUD en aplicaciones Spring Boot 3.5.3. Ofrece controladores y servicios genericos (tanto de DTO unico como con DTOs separados Create/Update/Response), actualizaciones parciales con PATCH, grupos de validacion Bean Validation (`OnCreate`, `OnUpdate`), mapeo configurable, paginacion, filtrado con Specification, auditoria JPA opcional y hooks de ciclo de vida.
+Biblioteca Java 21 para estandarizar la logica CRUD en aplicaciones Spring Boot 3.5.3. Ofrece controladores y servicios genericos (tanto de DTO unico como con DTOs separados Create/Update/Response), actualizaciones parciales con PATCH, grupos de validacion Bean Validation (`OnCreate`, `OnUpdate`), mapeo configurable, paginacion, filtrado con Specification, auditoria JPA opcional, soft delete opt-in y hooks de ciclo de vida.
 
 Otros idiomas: [English](README.md), [Italiano](README_IT.md). Notas de version: [CHANGELOG](CHANGELOG.md).
 
@@ -14,6 +14,7 @@ Otros idiomas: [English](README.md), [Italiano](README_IT.md). Notas de version:
 - Paginacion REST con `Pageable`
 - Filtrado dinamico con `BaseRepository` y `JpaSpecificationExecutor`
 - `BaseAuditableEntity` opcional con timestamps de auditoria y optimistic locking
+- Soft delete opt-in mediante `BaseSoftDeletableEntity`, con filtrado automatico de las filas borradas, `restore` y `hardDelete`
 - Autoconfiguracion para `ModelMapper`, `EntityMapperFactory` y auditoria JPA opt-in
 - Hooks de ciclo de vida en create, update, patch y delete
 
@@ -87,6 +88,17 @@ public class ProductController
 | PUT | `/{id}` | 200 con el DTO actualizado (`@Validated(OnUpdate.class)`) |
 | PATCH | `/{id}` | 200 con actualizacion parcial (solo campos no nulos) |
 | DELETE | `/{id}` | 204 No Content |
+
+## Soft delete (opt-in)
+
+- Extiende `BaseSoftDeletableEntity` (que extiende `BaseAuditableEntity` e implementa `SoftDeletable`) en las entidades que deben borrarse logicamente. La tabla necesita las columnas nullable `deleted_at` y `deleted_by`.
+- Para estas entidades `deleteById(id)` no elimina la fila: asigna `deletedAt` al instante actual (o al del `DateTimeProvider` configurado) y `deletedBy` cuando hay un `AuditorAware<?>` configurado mediante el setter protegido `setAuditorAware`, ejecutando los hooks habituales `beforeDelete` / `afterDelete`.
+- `findById`, `findAll(Pageable)`, `findAll(Specification, Pageable)` y `count(Specification)` excluyen automaticamente las filas borradas logicamente. `update`, `patch` y un segundo `deleteById` sobre una fila ya borrada lanzan `EntityNotFoundException`, igual que para un id inexistente.
+- `restore(id)` limpia `deletedAt` y `deletedBy` y devuelve el DTO de respuesta. Lanza `EntityNotFoundException` si el id no existe y `UnsupportedOperationException` si el tipo de entidad no admite soft delete.
+- `hardDelete(id)` elimina fisicamente la fila, incluso si ya estaba borrada logicamente. Esta pensado para flujos administrativos o de borrado GDPR.
+- `SoftDeleteSpecifications.notDeleted()` y `SoftDeleteSpecifications.onlyDeleted()` estan disponibles para consultas personalizadas, por ejemplo para listar las filas borradas.
+- Las entidades soft-deletable necesitan un repositorio que implemente `JpaSpecificationExecutor`, normalmente `BaseRepository`, porque el filtro automatico se aplica mediante specifications.
+- Las entidades que no implementan `SoftDeletable` mantienen el borrado fisico y las consultas sin cambios.
 
 ## Notas de comportamiento
 

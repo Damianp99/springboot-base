@@ -1,6 +1,6 @@
 # Spring CRUD Base
 
-Libreria Java 21 per standardizzare la logica CRUD in applicazioni Spring Boot 3.5.3. Offre controller e service generici (sia a DTO singolo sia con DTO separati Create/Update/Response), aggiornamenti parziali via PATCH, gruppi di validazione Bean Validation (`OnCreate`, `OnUpdate`), mapping configurabile, paginazione, filtri con Specification, auditing JPA opzionale e hook di ciclo di vita.
+Libreria Java 21 per standardizzare la logica CRUD in applicazioni Spring Boot 3.5.3. Offre controller e service generici (sia a DTO singolo sia con DTO separati Create/Update/Response), aggiornamenti parziali via PATCH, gruppi di validazione Bean Validation (`OnCreate`, `OnUpdate`), mapping configurabile, paginazione, filtri con Specification, auditing JPA opzionale, soft delete opt-in e hook di ciclo di vita.
 
 Altre lingue: [English](README.md), [Espanol](README_ES.md). Note di rilascio: [CHANGELOG](CHANGELOG.md).
 
@@ -14,6 +14,7 @@ Altre lingue: [English](README.md), [Espanol](README_ES.md). Note di rilascio: [
 - Paginazione REST con `Pageable`
 - Filtri dinamici tramite `BaseRepository` e `JpaSpecificationExecutor`
 - `BaseAuditableEntity` opzionale con timestamp di auditing e optimistic locking
+- Soft delete opt-in tramite `BaseSoftDeletableEntity`, con filtro automatico delle righe cancellate, `restore` e `hardDelete`
 - Auto-configurazione per `ModelMapper`, `EntityMapperFactory` e auditing JPA opt-in
 - Hook di ciclo di vita su create, update, patch e delete
 
@@ -96,4 +97,15 @@ public class ProductController
 - `BaseCrudServiceImpl` espone hook protetti intorno alla persistenza: `beforeCreate`/`afterCreate`, `beforeUpdate`/`afterUpdate`, `beforePatch`/`afterPatch`, `beforeDelete`/`afterDelete`.
 - `findAll(spec, pageable)` e `count(spec)` richiedono un repository che implementa `JpaSpecificationExecutor`, in genere `BaseRepository`.
 - L'auditing JPA e opt-in: abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true`.
+## Soft delete (opt-in)
+
+- Estendi `BaseSoftDeletableEntity` (che estende `BaseAuditableEntity` e implementa `SoftDeletable`) sulle entita che devono essere cancellate logicamente. La tabella deve avere le colonne nullable `deleted_at` e `deleted_by`.
+- Per queste entita `deleteById(id)` non rimuove la riga: imposta `deletedAt` all'istante corrente (o a quello del `DateTimeProvider` configurato) e `deletedBy` quando e configurato un `AuditorAware<?>` tramite il setter protetto `setAuditorAware`, eseguendo i normali hook `beforeDelete` / `afterDelete`.
+- `findById`, `findAll(Pageable)`, `findAll(Specification, Pageable)` e `count(Specification)` escludono automaticamente le righe cancellate logicamente. `update`, `patch` e una seconda `deleteById` su una riga gia cancellata sollevano `EntityNotFoundException`, come per un id inesistente.
+- `restore(id)` azzera `deletedAt` e `deletedBy` e restituisce il DTO di risposta. Solleva `EntityNotFoundException` se l'id non esiste e `UnsupportedOperationException` se il tipo di entita non supporta il soft delete.
+- `hardDelete(id)` rimuove fisicamente la riga, anche se gia cancellata logicamente. E pensato per flussi amministrativi o di cancellazione GDPR.
+- `SoftDeleteSpecifications.notDeleted()` e `SoftDeleteSpecifications.onlyDeleted()` sono disponibili per query personalizzate, ad esempio per elencare le righe cancellate.
+- Le entita soft-deletable richiedono un repository che implementa `JpaSpecificationExecutor`, in genere `BaseRepository`, perche il filtro automatico viene applicato tramite specification.
+- Le entita che non implementano `SoftDeletable` mantengono la cancellazione fisica e le query invariate.
+
 - La resa HTTP degli errori e affidata all'applicazione host; in combinazione con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) viene normalizzata in risposte RFC 9457 / RFC 7807.

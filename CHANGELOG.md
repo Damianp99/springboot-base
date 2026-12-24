@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- Opt-in soft delete: `SoftDeletable` contract and `BaseSoftDeletableEntity` mapped superclass (`deletedAt`, `deletedBy`) extending `BaseAuditableEntity`.
+- `BaseCrudServiceImpl` soft-deletes entities that implement `SoftDeletable` on `deleteById`, optionally recording `deletedBy` from an `AuditorAware<?>` and `deletedAt` from a `DateTimeProvider`.
+- Automatic exclusion of soft-deleted rows from `findById`, `findAll(Pageable)`, `findAll(Specification, Pageable)`, `count(Specification)`, `update`, `patch`, and `deleteById`.
+- Default `restore(id)` and `hardDelete(id)` methods on `BaseCrudService`, implemented by `BaseCrudServiceImpl`.
+- `SoftDeleteSpecifications.notDeleted()` and `SoftDeleteSpecifications.onlyDeleted()` helpers.
+- Unit and JPA integration tests for soft delete, restore, hard delete, and physical deletion compatibility.
+
 ## [0.1.0] - 2026-12-23
 ### Added
 - Partial update support via `PATCH /{id}`, `BaseCrudService#patch(id, dto)`, `CrudEntityMapper#patchEntity`, `PatchUtils.copyNonNullProperties`, and `beforePatch` / `afterPatch` lifecycle hooks.
