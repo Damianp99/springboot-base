@@ -1,13 +1,17 @@
 package com.crud.springboot_base.services.impl;
 
+import com.crud.springboot_base.entity.SoftDeletable;
 import com.crud.springboot_base.mapper.CrudEntityMapper;
 import com.crud.springboot_base.mapper.ModelMapperCrudEntityMapper;
+import com.crud.springboot_base.repository.SoftDeleteSpecifications;
 import com.crud.springboot_base.services.BaseCrudService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.data.auditing.DateTimeProvider;
+import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -16,12 +20,23 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.util.ReflectionUtils;
 
 import java.lang.reflect.Field;
+import java.time.Instant;
+import java.time.temporal.TemporalAccessor;
 import java.util.Optional;
 
 /**
  * Generic CRUD service supporting separated create, update, and response DTO types,
  * mapping through {@link CrudEntityMapper}, partial updates via {@link #patch},
  * and no-op lifecycle hooks for subclass customization.
+ *
+ * <p>Soft deletion is opt-in per entity type. When {@code T} implements
+ * {@link SoftDeletable}, {@link #deleteById(Object)} marks the row with
+ * {@code deletedAt} (and {@code deletedBy} when an {@link AuditorAware} is configured)
+ * instead of removing it, and {@code findAll}, {@code count}, {@code findById},
+ * {@code update}, and {@code patch} treat soft-deleted rows as absent. Use
+ * {@link #restore(Object)} to bring a soft-deleted row back and {@link #hardDelete(Object)}
+ * to remove it physically. Entity types that do not implement {@link SoftDeletable}
+ * keep the original physical deletion and query behavior.
  *
  * @param <T> entity type
  * @param <CREATE_DTO> DTO accepted on creation
@@ -43,6 +58,10 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
     protected final ModelMapper mapper;
     protected final CrudEntityMapper<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DTO> crudMapper;
     private final Class<T> entityClass;
+    private final boolean softDeletable;
+
+    private AuditorAware<?> auditorAware;
+    private DateTimeProvider dateTimeProvider;
 
     protected BaseCrudServiceImpl(JpaRepository<T, ID> repository,
                                   ModelMapper mapper,
@@ -69,6 +88,37 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
         this.mapper = mapper;
         this.crudMapper = crudMapper;
         this.entityClass = entityClass;
+        this.softDeletable = SoftDeletable.class.isAssignableFrom(entityClass);
+    }
+
+    /**
+     * Configures the optional {@link AuditorAware} used to fill {@code deletedBy}
+     * when a soft-deletable entity is soft-deleted. When {@code null}, {@code deletedBy}
+     * is left {@code null}.
+     *
+     * @param auditorAware auditor provider, or {@code null} to disable {@code deletedBy}
+     */
+    protected void setAuditorAware(AuditorAware<?> auditorAware) {
+        this.auditorAware = auditorAware;
+    }
+
+    /**
+     * Configures the optional {@link DateTimeProvider} used as the clock for
+     * {@code deletedAt}. When {@code null}, {@link Instant#now()} is used.
+     *
+     * @param dateTimeProvider clock provider, or {@code null} for the system clock
+     */
+    protected void setDateTimeProvider(DateTimeProvider dateTimeProvider) {
+        this.dateTimeProvider = dateTimeProvider;
+    }
+
+    /**
+     * Returns whether the entity type handled by this service supports soft deletion.
+     *
+     * @return {@code true} when the entity class implements {@link SoftDeletable}
+     */
+    protected boolean isSoftDeletable() {
+        return softDeletable;
     }
 
     private static ModelMapper resolveModelMapper(CrudEntityMapper<?, ?, ?, ?> crudMapper) {
@@ -81,23 +131,30 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
     @Override
     public Page<RESPONSE_DTO> findAll(Pageable pageable) {
         log.info("Fetching page of {}", entityClass.getSimpleName());
+        if (softDeletable) {
+            return specificationExecutor().findAll(SoftDeleteSpecifications.<T>notDeleted(), pageable)
+                    .map(crudMapper::toDto);
+        }
         return repository.findAll(pageable).map(crudMapper::toDto);
     }
 
     @Override
     public Page<RESPONSE_DTO> findAll(Specification<?> spec, Pageable pageable) {
         log.info("Fetching filtered page of {}", entityClass.getSimpleName());
-        return specificationExecutor().findAll(typedSpecification(spec), pageable).map(crudMapper::toDto);
+        return specificationExecutor().findAll(applySoftDeleteFilter(typedSpecification(spec)), pageable)
+                .map(crudMapper::toDto);
     }
 
     @Override
     public long count(Specification<?> spec) {
-        return specificationExecutor().count(typedSpecification(spec));
+        return specificationExecutor().count(applySoftDeleteFilter(typedSpecification(spec)));
     }
 
     @Override
     public Optional<RESPONSE_DTO> findById(ID id) {
-        return repository.findById(id).map(crudMapper::toDto);
+        return repository.findById(id)
+                .filter(entity -> !isSoftDeleted(entity))
+                .map(crudMapper::toDto);
     }
 
     @Override
@@ -111,8 +168,7 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
 
     @Override
     public RESPONSE_DTO update(ID id, UPDATE_DTO dto) {
-        T existingEntity = repository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("ID not found: " + id));
+        T existingEntity = findActiveEntity(id);
 
         beforeUpdate(id, dto, existingEntity);
         crudMapper.updateEntity(dto, existingEntity);
@@ -125,8 +181,7 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
 
     @Override
     public RESPONSE_DTO patch(ID id, UPDATE_DTO dto) {
-        T existingEntity = repository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("ID not found: " + id));
+        T existingEntity = findActiveEntity(id);
 
         beforePatch(id, dto, existingEntity);
         crudMapper.patchEntity(dto, existingEntity);
@@ -139,11 +194,80 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
 
     @Override
     public void deleteById(ID id) {
-        T existingEntity = repository.findById(id)
-                .orElseThrow(() -> new EntityNotFoundException("ID not found: " + id));
+        T existingEntity = findActiveEntity(id);
         beforeDelete(id, existingEntity);
-        repository.deleteById(id);
+        if (softDeletable && existingEntity instanceof SoftDeletable softDeletableEntity) {
+            softDeletableEntity.setDeletedAt(currentInstant());
+            softDeletableEntity.setDeletedBy(currentAuditor());
+            repository.save(existingEntity);
+        } else {
+            repository.deleteById(id);
+        }
         afterDelete(id);
+    }
+
+    @Override
+    public RESPONSE_DTO restore(ID id) {
+        if (!softDeletable) {
+            throw new UnsupportedOperationException(
+                    "restore requires an entity type that implements SoftDeletable: " + entityClass.getSimpleName());
+        }
+        T existingEntity = repository.findById(id).orElseThrow(() -> notFound(id));
+        if (existingEntity instanceof SoftDeletable softDeletableEntity) {
+            softDeletableEntity.setDeletedAt(null);
+            softDeletableEntity.setDeletedBy(null);
+        }
+        T savedEntity = repository.save(existingEntity);
+        return crudMapper.toDto(savedEntity);
+    }
+
+    @Override
+    public void hardDelete(ID id) {
+        T existingEntity = repository.findById(id).orElseThrow(() -> notFound(id));
+        beforeDelete(id, existingEntity);
+        repository.delete(existingEntity);
+        afterDelete(id);
+    }
+
+    private T findActiveEntity(ID id) {
+        T existingEntity = repository.findById(id).orElseThrow(() -> notFound(id));
+        if (isSoftDeleted(existingEntity)) {
+            throw notFound(id);
+        }
+        return existingEntity;
+    }
+
+    private EntityNotFoundException notFound(ID id) {
+        return new EntityNotFoundException("ID not found: " + id);
+    }
+
+    private boolean isSoftDeleted(T entity) {
+        return softDeletable && entity instanceof SoftDeletable softDeletableEntity && softDeletableEntity.isDeleted();
+    }
+
+    private Specification<T> applySoftDeleteFilter(Specification<T> spec) {
+        if (!softDeletable) {
+            return spec;
+        }
+        Specification<T> notDeleted = SoftDeleteSpecifications.notDeleted();
+        return spec == null ? notDeleted : notDeleted.and(spec);
+    }
+
+    private Instant currentInstant() {
+        if (dateTimeProvider != null) {
+            Optional<TemporalAccessor> now = dateTimeProvider.getNow();
+            if (now.isPresent()) {
+                return Instant.from(now.get());
+            }
+        }
+        return Instant.now();
+    }
+
+    private String currentAuditor() {
+        if (auditorAware == null) {
+            return null;
+        }
+        return auditorAware.getCurrentAuditor().map(String::valueOf).orElse(null);
     }
 
     /**

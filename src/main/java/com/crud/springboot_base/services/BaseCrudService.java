@@ -59,4 +59,35 @@ public interface BaseCrudService<CREATE_DTO, UPDATE_DTO, RESPONSE_DTO, ID> {
     }
 
     void deleteById(ID id);
+
+    /**
+     * Restores a soft-deleted entity and returns its response DTO.
+     *
+     * <p>The default implementation is unsupported so custom implementations of this
+     * interface keep compiling. {@code BaseCrudServiceImpl} clears {@code deletedAt}
+     * and {@code deletedBy} for soft-deletable entities.
+     *
+     * @param id identifier of the soft-deleted entity
+     * @return restored response DTO
+     * @throws jakarta.persistence.EntityNotFoundException when no entity has {@code id}
+     * @throws UnsupportedOperationException when not implemented or the entity type is not soft-deletable
+     */
+    default RESPONSE_DTO restore(ID id) {
+        throw new UnsupportedOperationException("restore is not implemented");
+    }
+
+    /**
+     * Physically removes an entity, including one that was already soft-deleted.
+     *
+     * <p>The default implementation is unsupported so custom implementations of this
+     * interface keep compiling. {@code BaseCrudServiceImpl} deletes the row regardless
+     * of its soft deletion state.
+     *
+     * @param id identifier of the entity to remove
+     * @throws jakarta.persistence.EntityNotFoundException when no entity has {@code id}
+     * @throws UnsupportedOperationException when not implemented
+     */
+    default void hardDelete(ID id) {
+        throw new UnsupportedOperationException("hardDelete is not implemented");
+    }
 }
