@@ -3,6 +3,8 @@ package com.crud.springboot_base.controller;
 import com.crud.springboot_base.services.BaseCrudService;
 import com.crud.springboot_base.validation.OnCreate;
 import com.crud.springboot_base.validation.OnUpdate;
+import com.crud.springboot_base.web.ProblemDetailsActivation;
+import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -45,7 +47,14 @@ public abstract class BaseCrudController<CREATE_DTO, UPDATE_DTO, RESPONSE_DTO, I
     public ResponseEntity<RESPONSE_DTO> get(@PathVariable ID id) {
         return service.findById(id)
                 .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+                .orElseGet(() -> missing(id));
+    }
+
+    private ResponseEntity<RESPONSE_DTO> missing(ID id) {
+        if (ProblemDetailsActivation.isActive()) {
+            throw new EntityNotFoundException("ID not found: " + id);
+        }
+        return ResponseEntity.notFound().build();
     }
 
     @PostMapping
