@@ -124,3 +124,43 @@ springboot-base.problem-details.enabled=false
 ```
 
 Si esta desactivado, `GET /{id}` conserva el `404` anterior con cuerpo vacio. La autoconfiguracion se retira si la aplicacion ya define un bean `CrudProblemDetailExceptionHandler`. El handler tiene la precedencia mas baja, por lo que un `@RestControllerAdvice` propio, incluido [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`), prevalece cuando ambos manejan la misma excepcion.
+
+## Mapeo
+
+- `ModelMapper` es una dependencia opcional. Sigue disponible para el adaptador por defecto, pero no se arrastra a las aplicaciones que no la declaran.
+- `ModelMapperConfig` y `EntityMapperAutoConfiguration` estan anotadas con `@ConditionalOnClass(ModelMapper.class)`. Si `ModelMapper` no esta en el classpath, esas autoconfiguraciones se retiran y la aplicacion arranca sin beans de ModelMapper.
+- `ModelMapperConfig` registra un bean `ModelMapper` (field matching, acceso a campos privados, estrategia `STRICT`) si la aplicacion no define ya uno.
+- `EntityMapperAutoConfiguration` registra `ModelMapperEntityMapperFactory` como `EntityMapperFactory` si la aplicacion no proporciona la suya.
+- `BaseServiceImpl` acepta `ModelMapper` o un `EntityMapper<T, DTO>` propio (por ejemplo MapStruct). `BaseCrudServiceImpl` acepta `ModelMapper` o un `CrudEntityMapper<T, C, U, R>` propio.
+- `CrudEntityMapper` define `toDto`, `toEntity`, `updateEntity` y el `patchEntity` por defecto.
+- Un mapper MapStruct generado con `@Mapper(componentModel = "spring")` puede implementar `CrudEntityMapper` o `EntityMapper` e inyectarse en los constructores existentes del servicio. No hace falta un bean `ModelMapper` ni una `EntityMapperFactory` basada en ModelMapper.
+- Las aplicaciones que usan el adaptador ModelMapper por defecto deben declarar `org.modelmapper:modelmapper`, porque la dependencia es opcional.
+- Los constructores legacy siguen mencionando `ModelMapper` en sus firmas, asi que el compilador puede necesitar `ModelMapper` en el classpath de compilacion al compilar una subclase de `BaseServiceImpl` o `BaseCrudServiceImpl`. El arranque en runtime y el cableado con MapStruct no necesitan `ModelMapper` cuando el servicio usa un mapper propio.
+
+Ejemplo MapStruct con DTOs separados:
+
+```java
+@Mapper(componentModel = "spring")
+public interface ProductMapper
+        extends CrudEntityMapper<Product, CreateProductDto, UpdateProductDto, ProductResponseDto> {
+
+    @Override
+    ProductResponseDto toDto(Product entity);
+
+    @Override
+    Product toEntity(CreateProductDto dto);
+
+    @Override
+    void updateEntity(UpdateProductDto dto, @MappingTarget Product entity);
+}
+
+@Service
+public class ProductService
+        extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductService(ProductRepository repository, ProductMapper mapper) {
+        super(repository, mapper, Product.class, ProductResponseDto.class);
+    }
+}
+```
+
+Para un DTO unico, implementa `EntityMapper<Product, ProductDto>` del mismo modo y pasalo a `BaseServiceImpl`.

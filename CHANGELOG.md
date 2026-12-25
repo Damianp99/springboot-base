@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 ### Added
+- Optional ModelMapper dependency: `org.modelmapper:modelmapper` is marked `optional`, so applications can use MapStruct or any other `EntityMapper` / `CrudEntityMapper` without pulling ModelMapper transitively.
+- `ModelMapperConfig` and `EntityMapperAutoConfiguration` back off when `ModelMapper` is absent, thanks to `@ConditionalOnClass(ModelMapper.class)`.
+- MapStruct mappers declared with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the existing `BaseCrudServiceImpl` and `BaseServiceImpl` constructors.
+- Auto-configuration tests with `FilteredClassLoader(ModelMapper.class)`, plus unit and MockMvc coverage for a MapStruct-style mapper wired into `BaseCrudServiceImpl`, `BaseServiceImpl`, and `BaseCrudController`.
+
+### Changed
+- Existing ModelMapper constructors and the default ModelMapper adapter stay available when ModelMapper is on the classpath.
+
+### Added
 - Opt-in RFC 9457 error handling through `CrudProblemDetailExceptionHandler` and `ProblemDetailAutoConfiguration`, registered in `AutoConfiguration.imports` and enabled by default.
 - `application/problem+json` responses for `404 Not Found` (`EntityNotFoundException`, including soft-deleted resources), `400 Bad Request` (`MethodArgumentNotValidException` and `ConstraintViolationException`, with an `errors` field map), and `409 Conflict` (`ObjectOptimisticLockingFailureException` and `DataIntegrityViolationException`).
 - Property `springboot-base.problem-details.enabled` (default `true`) to disable the handler, plus `@ConditionalOnMissingBean` back-off and lowest-precedence ordering so a custom advice or `spring-error-suite` can take precedence.

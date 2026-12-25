@@ -24,7 +24,7 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 - Java 21
 - Spring Boot 3.5.3
 - Spring Data JPA, Spring Web, and Bean Validation (pulled in by the library)
-- ModelMapper 3.1.1
+- ModelMapper 3.1.1, optional. Required only when the application uses the default ModelMapper adapter
 
 ## Installation
 
@@ -118,10 +118,43 @@ public class ProductController
 
 ## Mapping
 
+- `ModelMapper` is an optional dependency. It stays available for the default adapter, but it is not pulled transitively into applications that do not declare it.
+- `ModelMapperConfig` and `EntityMapperAutoConfiguration` are annotated with `@ConditionalOnClass(ModelMapper.class)`. When `ModelMapper` is absent, those auto-configurations back off and the application starts without ModelMapper beans.
 - `ModelMapperConfig` registers a `ModelMapper` bean (field matching, private field access, `STRICT` matching strategy) unless the application already defines one.
 - `EntityMapperAutoConfiguration` registers a `ModelMapperEntityMapperFactory` as `EntityMapperFactory` unless the application provides its own.
 - `BaseServiceImpl` accepts either `ModelMapper` or a custom `EntityMapper<T, DTO>` (for example MapStruct). `BaseCrudServiceImpl` accepts either `ModelMapper` or a custom `CrudEntityMapper<T, C, U, R>`.
 - `CrudEntityMapper` defines `toDto`, `toEntity`, `updateEntity`, and default `patchEntity`.
+- A MapStruct mapper generated with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the existing service constructors. No `ModelMapper` bean and no ModelMapper-backed `EntityMapperFactory` are required.
+- Applications that keep the default ModelMapper adapter should declare `org.modelmapper:modelmapper` themselves, because the dependency is optional.
+- The legacy constructors still mention `ModelMapper` in their signatures, so the compiler may need `ModelMapper` on the compile classpath when it compiles a subclass of `BaseServiceImpl` or `BaseCrudServiceImpl`. Runtime startup and MapStruct wiring do not need `ModelMapper` when the service uses a custom mapper.
+
+MapStruct example for separated DTOs:
+
+```java
+@Mapper(componentModel = "spring")
+public interface ProductMapper
+        extends CrudEntityMapper<Product, CreateProductDto, UpdateProductDto, ProductResponseDto> {
+
+    @Override
+    ProductResponseDto toDto(Product entity);
+
+    @Override
+    Product toEntity(CreateProductDto dto);
+
+    @Override
+    void updateEntity(UpdateProductDto dto, @MappingTarget Product entity);
+}
+
+@Service
+public class ProductService
+        extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+    public ProductService(ProductRepository repository, ProductMapper mapper) {
+        super(repository, mapper, Product.class, ProductResponseDto.class);
+    }
+}
+```
+
+For a single DTO, implement `EntityMapper<Product, ProductDto>` the same way and pass it to `BaseServiceImpl`.
 
 ## Filtering
 
