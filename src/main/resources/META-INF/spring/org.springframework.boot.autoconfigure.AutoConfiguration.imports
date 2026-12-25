@@ -1,3 +1,4 @@
 com.crud.springboot_base.config.ModelMapperConfig
 com.crud.springboot_base.config.EntityMapperAutoConfiguration
 com.crud.springboot_base.config.JpaAuditingAutoConfiguration
+com.crud.springboot_base.config.ProblemDetailAutoConfiguration
