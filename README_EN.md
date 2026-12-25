@@ -15,6 +15,7 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 - Dynamic filtering through `BaseRepository` and `JpaSpecificationExecutor`
 - Optional `BaseAuditableEntity` with auditing timestamps and optimistic locking
 - Opt-in soft delete through `BaseSoftDeletableEntity`, with automatic filtering of deleted rows, `restore`, and `hardDelete`
+- Opt-in RFC 9457 `ProblemDetail` error handling (`application/problem+json`) for 404, 400 validation, and 409 conflict
 - Auto-configuration for `ModelMapper`, `EntityMapperFactory`, and opt-in JPA auditing, all backing off when the application defines its own beans
 - Lifecycle hooks around create, update, patch, and delete
 
@@ -173,7 +174,19 @@ public class DocumentService extends BaseServiceImpl<Document, DocumentDto, Long
 
 ## Error handling
 
-HTTP error rendering is left to the host application. To turn `EntityNotFoundException` and validation errors into RFC 9457 / RFC 7807 problem responses, combine this library with [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`).
+`ProblemDetailAutoConfiguration` registers `CrudProblemDetailExceptionHandler` by default. It returns RFC 9457 responses with content type `application/problem+json`.
+
+- `404 Not Found` when `EntityNotFoundException` is raised, including missing or soft-deleted resources on `PUT`, `PATCH`, and `DELETE`. `GET /{id}` also returns this body when the handler is active.
+- `400 Bad Request` for `MethodArgumentNotValidException` and `ConstraintViolationException`, with an `errors` property that maps each field to its message. Validation groups `OnCreate` and `OnUpdate` are reflected in those field errors.
+- `409 Conflict` for `ObjectOptimisticLockingFailureException` (optimistic locking with `@Version`) and `DataIntegrityViolationException` (database constraints such as `UNIQUE`).
+
+Disable the handler with:
+
+```properties
+springboot-base.problem-details.enabled=false
+```
+
+When it is disabled, `GET /{id}` keeps the previous empty `404` response. The auto-configuration backs off when the application already defines a `CrudProblemDetailExceptionHandler` bean. The handler is ordered at the lowest precedence, so a custom `@RestControllerAdvice`, including [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`), takes precedence when both handle the same exception.
 
 ## Testing
 

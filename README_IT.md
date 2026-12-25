@@ -15,6 +15,7 @@ Altre lingue: [English](README.md), [Espanol](README_ES.md). Note di rilascio: [
 - Filtri dinamici tramite `BaseRepository` e `JpaSpecificationExecutor`
 - `BaseAuditableEntity` opzionale con timestamp di auditing e optimistic locking
 - Soft delete opt-in tramite `BaseSoftDeletableEntity`, con filtro automatico delle righe cancellate, `restore` e `hardDelete`
+- Gestione errori RFC 9457 opt-in con `ProblemDetail` (`application/problem+json`) per 404, 400 di validazione e 409 Conflict
 - Auto-configurazione per `ModelMapper`, `EntityMapperFactory` e auditing JPA opt-in
 - Hook di ciclo di vita su create, update, patch e delete
 
@@ -108,4 +109,18 @@ public class ProductController
 - Le entita soft-deletable richiedono un repository che implementa `JpaSpecificationExecutor`, in genere `BaseRepository`, perche il filtro automatico viene applicato tramite specification.
 - Le entita che non implementano `SoftDeletable` mantengono la cancellazione fisica e le query invariate.
 
-- La resa HTTP degli errori e affidata all'applicazione host; in combinazione con [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`) viene normalizzata in risposte RFC 9457 / RFC 7807.
+## Gestione errori
+
+`ProblemDetailAutoConfiguration` registra `CrudProblemDetailExceptionHandler` per impostazione predefinita. Le risposte seguono RFC 9457 con content type `application/problem+json`.
+
+- `404 Not Found` quando viene sollevata `EntityNotFoundException`, anche per risorse mancanti o cancellate logicamente su `PUT`, `PATCH` e `DELETE`. Anche `GET /{id}` restituisce questo corpo quando l'handler e attivo.
+- `400 Bad Request` per `MethodArgumentNotValidException` e `ConstraintViolationException`, con la property `errors` che mappa ogni campo al relativo messaggio. I gruppi `OnCreate` e `OnUpdate` si riflettono in questi errori di campo.
+- `409 Conflict` per `ObjectOptimisticLockingFailureException` (optimistic locking con `@Version`) e `DataIntegrityViolationException` (vincoli del database, ad esempio `UNIQUE`).
+
+Per disattivare l'handler:
+
+```properties
+springboot-base.problem-details.enabled=false
+```
+
+Se e disattivato, `GET /{id}` mantiene il precedente `404` con corpo vuoto. L'auto-configurazione si ritira se l'applicazione definisce gia un bean `CrudProblemDetailExceptionHandler`. L'handler ha la precedenza piu bassa, quindi un `@RestControllerAdvice` personalizzato, incluso [spring-error-suite](https://github.com/Damianp99/spring-error-suite) (`spring-rest-error-handler`), prevale quando entrambi gestiscono la stessa eccezione.

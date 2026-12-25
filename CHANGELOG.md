@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 ### Added
+- Opt-in RFC 9457 error handling through `CrudProblemDetailExceptionHandler` and `ProblemDetailAutoConfiguration`, registered in `AutoConfiguration.imports` and enabled by default.
+- `application/problem+json` responses for `404 Not Found` (`EntityNotFoundException`, including soft-deleted resources), `400 Bad Request` (`MethodArgumentNotValidException` and `ConstraintViolationException`, with an `errors` field map), and `409 Conflict` (`ObjectOptimisticLockingFailureException` and `DataIntegrityViolationException`).
+- Property `springboot-base.problem-details.enabled` (default `true`) to disable the handler, plus `@ConditionalOnMissingBean` back-off and lowest-precedence ordering so a custom advice or `spring-error-suite` can take precedence.
+- Unit, auto-configuration, and MockMvc tests for 404, validation errors, both 409 cases, property opt-out, and back-off on a custom handler bean.
 - Opt-in soft delete: `SoftDeletable` contract and `BaseSoftDeletableEntity` mapped superclass (`deletedAt`, `deletedBy`) extending `BaseAuditableEntity`.
 - `BaseCrudServiceImpl` soft-deletes entities that implement `SoftDeletable` on `deleteById`, optionally recording `deletedBy` from an `AuditorAware<?>` and `deletedAt` from a `DateTimeProvider`.
 - Automatic exclusion of soft-deleted rows from `findById`, `findAll(Pageable)`, `findAll(Specification, Pageable)`, `count(Specification)`, `update`, `patch`, and `deleteById`.
