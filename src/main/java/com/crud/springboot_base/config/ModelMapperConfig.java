@@ -7,6 +7,13 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 
+/**
+ * Registers the default {@link ModelMapper} bean when ModelMapper is on the classpath.
+ *
+ * <p>ModelMapper is an optional dependency. This auto-configuration backs off when
+ * {@link ModelMapper} is absent, so applications can start with MapStruct or any
+ * other {@code EntityMapper} implementation.
+ */
 @AutoConfiguration
 @ConditionalOnClass(ModelMapper.class)
 public class ModelMapperConfig {

@@ -15,6 +15,9 @@ import org.springframework.context.annotation.Bean;
  * <p>The factory backs off when the consumer already provides an
  * {@link EntityMapperFactory} bean, which keeps MapStruct or custom factories
  * in full control of mapping.
+ *
+ * <p>It also backs off when {@link ModelMapper} is not on the classpath, because
+ * ModelMapper is optional.
  */
 @AutoConfiguration(after = ModelMapperConfig.class)
 @ConditionalOnClass(ModelMapper.class)
