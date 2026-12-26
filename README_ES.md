@@ -12,7 +12,7 @@ Otros idiomas: [English](README.md), [Italiano](README_IT.md). Notas de version:
 - Grupos Bean Validation `OnCreate` y `OnUpdate` (extienden `Default`) conectados en `POST` y `PUT`
 - Mapeo Entity/DTO con `EntityMapper` / `CrudEntityMapper`, con adaptador ModelMapper por defecto
 - Paginacion REST con `Pageable`
-- Filtrado dinamico con `BaseRepository` y `JpaSpecificationExecutor`
+- Filtrado dinamico con `BaseRepository`, `JpaSpecificationExecutor` y `FilterSpecificationBuilder` con allowlist fail-closed en `GET /`
 - `BaseAuditableEntity` opcional con timestamps de auditoria y optimistic locking
 - Soft delete opt-in mediante `BaseSoftDeletableEntity`, con filtrado automatico de las filas borradas, `restore` y `hardDelete`
 - Manejo de errores RFC 9457 opt-in con `ProblemDetail` (`application/problem+json`) para 404, 400 de validacion y 409 Conflict
@@ -89,6 +89,40 @@ public class ProductController
 | PUT | `/{id}` | 200 con el DTO actualizado (`@Validated(OnUpdate.class)`) |
 | PATCH | `/{id}` | 200 con actualizacion parcial (solo campos no nulos) |
 | DELETE | `/{id}` | 204 No Content |
+
+## Filtros dinamicos en GET /
+
+- Extiende `BaseRepository<E, ID>` para tener `JpaRepository` y `JpaSpecificationExecutor` en una sola interfaz.
+- Sobrescribe `protected FilterSpecificationBuilder<?> filterBuilder()` en `BaseCrudController` (o `BaseController`) para habilitar filtros dinamicos por query params en `GET /` sin cambiar la firma publica `list(Pageable)`.
+- La allowlist es fail-closed por defecto (`DisallowedFilterPolicy.REJECT`): acepta solo campos y operadores declarados e ignora los parametros estandar de paginacion (`page`, `size`, `sort`). Con `.onDisallowed(DisallowedFilterPolicy.IGNORE)` los parametros no permitidos se ignoran.
+- Operadores soportados: `EQ` (`campo=val` o `campo.eq=val`), `LIKE` (`campo.like=val`, contains sin distinguir mayusculas en `String`), `GT`, `GTE`, `LT`, `LTE`, `IN` (`campo.in=a,b` o repetido) y `BETWEEN` (`campo.between=min,max` o repetido).
+- Tipos soportados: `String`, `Long`, `Integer`, `BigDecimal`, `Double`, `Boolean`, `Instant`, `LocalDate`, `UUID` y `Enum`.
+- Campos u operadores no permitidos y valores no convertibles lanzan `InvalidFilterException` (`400 Bad Request`, mapeada como `application/problem+json` cuando problem details esta activo).
+- Si `filterBuilder()` no se sobrescribe, `GET /` mantiene el comportamiento anterior (`service.findAll(pageable)`). En entidades `SoftDeletable`, `BaseCrudServiceImpl` siempre compone `notDeleted()` con cada `Specification`, evitando exponer registros borrados logicamente.
+
+```java
+@RestController
+@RequestMapping("/api/products")
+public class ProductController
+        extends BaseCrudController<CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+
+    private static final FilterSpecificationBuilder<Product> FILTERS =
+            FilterSpecificationBuilder.<Product>builder()
+                    .allow("name", String.class, FilterOperator.EQ, FilterOperator.LIKE)
+                    .allow("price", BigDecimal.class, FilterOperator.GTE, FilterOperator.LTE, FilterOperator.BETWEEN)
+                    .allow("status", ProductStatus.class, FilterOperator.EQ, FilterOperator.IN)
+                    .build();
+
+    public ProductController(ProductService service) {
+        super(service);
+    }
+
+    @Override
+    protected FilterSpecificationBuilder<?> filterBuilder() {
+        return FILTERS;
+    }
+}
+```
 
 ## Soft delete (opt-in)
 

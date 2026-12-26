@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 ### Added
+- Dynamic query filtering on `GET /` via typed `FilterSpecificationBuilder<E>`, `FilterDefinition`, `FilterOperator` (`EQ`, `LIKE`, `GT`, `GTE`, `LT`, `LTE`, `IN`, `BETWEEN`), and `DisallowedFilterPolicy` (fail-closed `REJECT` by default, optional `IGNORE`).
+- Automatic value conversion for `String`, `Long`, `Integer`, `BigDecimal`, `Double`, `Boolean`, `Instant`, `LocalDate`, `UUID`, and `Enum`, while ignoring standard pagination parameters (`page`, `size`, `sort`).
+- Overridable `filterBuilder()` and `buildSpecification(Map<String, String[]>)` hooks on `BaseCrudController` (inherited by `BaseController`), preserving the existing `list(Pageable)` public signature and 100% backward compatibility when not configured.
+- `InvalidFilterException` annotated with `@ResponseStatus(HttpStatus.BAD_REQUEST)` and mapped to `400 Bad Request` `application/problem+json` in `CrudProblemDetailExceptionHandler` when problem details are enabled.
+- Unit, H2 JPA integration (including `SoftDeletable` exclusion verification), and MockMvc tests covering all operators, types, allowlist violations, invalid values, pagination, and problem-details opt-out.
 - Optional ModelMapper dependency: `org.modelmapper:modelmapper` is marked `optional`, so applications can use MapStruct or any other `EntityMapper` / `CrudEntityMapper` without pulling ModelMapper transitively.
 - `ModelMapperConfig` and `EntityMapperAutoConfiguration` back off when `ModelMapper` is absent, thanks to `@ConditionalOnClass(ModelMapper.class)`.
 - MapStruct mappers declared with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the existing `BaseCrudServiceImpl` and `BaseServiceImpl` constructors.

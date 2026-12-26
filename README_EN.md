@@ -12,7 +12,7 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 - Bean Validation groups `OnCreate` and `OnUpdate` (extending `Default`) wired into `POST` and `PUT`
 - Entity and DTO mapping through `EntityMapper` / `CrudEntityMapper`, with a default ModelMapper adapter
 - REST pagination through Spring's `Pageable`
-- Dynamic filtering through `BaseRepository` and `JpaSpecificationExecutor`
+- Dynamic filtering through `BaseRepository`, `JpaSpecificationExecutor`, and allowlist-based `FilterSpecificationBuilder` on `GET /`
 - Optional `BaseAuditableEntity` with auditing timestamps and optimistic locking
 - Opt-in soft delete through `BaseSoftDeletableEntity`, with automatic filtering of deleted rows, `restore`, and `hardDelete`
 - Opt-in RFC 9457 `ProblemDetail` error handling (`application/problem+json`) for 404, 400 validation, and 409 conflict
@@ -162,6 +162,41 @@ For a single DTO, implement `EntityMapper<Product, ProductDto>` the same way and
 - Call `findAll(spec, pageable)` or `count(spec)` on the service. Results are mapped through the configured mapper.
 - Repositories that only extend `JpaRepository` keep working with `findAll(Pageable)` and the other CRUD methods.
 
+### Dynamic query filters on GET /
+
+- Override `protected FilterSpecificationBuilder<?> filterBuilder()` on `BaseCrudController` (or `BaseController`) to expose typed query parameter filters on `GET /` without changing the `list(Pageable)` method signature.
+- The allowlist is fail-closed by default (`DisallowedFilterPolicy.REJECT`): only explicitly declared fields and operators are accepted, while standard pagination parameters (`page`, `size`, `sort`) are ignored. Use `.onDisallowed(DisallowedFilterPolicy.IGNORE)` if unknown parameters should be skipped instead of rejected.
+- Supported operators: `EQ` (`field=val` or `field.eq=val`), `LIKE` (`field.like=val`, case-insensitive contains on `String`), `GT` (`field.gt=val`), `GTE` (`field.gte=val`), `LT` (`field.lt=val`), `LTE` (`field.lte=val`), `IN` (`field.in=a,b` or repeated), and `BETWEEN` (`field.between=min,max` or repeated).
+- Supported field types: `String`, `Long`, `Integer`, `BigDecimal`, `Double`, `Boolean`, `Instant`, `LocalDate`, `UUID`, and `Enum`.
+- Disallowed fields, disallowed operators, or unconvertible values raise `InvalidFilterException` (`400 Bad Request`, rendered as `application/problem+json` when problem details are enabled).
+- When a controller does not override `filterBuilder()`, `GET /` stays 100% backward compatible and delegates directly to `service.findAll(pageable)`. On `SoftDeletable` entities, `BaseCrudServiceImpl` always composes `notDeleted()` with every dynamic specification so soft-deleted rows are never exposed.
+
+```java
+@RestController
+@RequestMapping("/api/products")
+public class ProductController
+        extends BaseCrudController<CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+
+    private static final FilterSpecificationBuilder<Product> FILTERS =
+            FilterSpecificationBuilder.<Product>builder()
+                    .allow("name", String.class, FilterOperator.EQ, FilterOperator.LIKE)
+                    .allow("price", BigDecimal.class, FilterOperator.GTE, FilterOperator.LTE, FilterOperator.BETWEEN)
+                    .allow("status", ProductStatus.class, FilterOperator.EQ, FilterOperator.IN)
+                    .build();
+
+    public ProductController(ProductService service) {
+        super(service);
+    }
+
+    @Override
+    protected FilterSpecificationBuilder<?> filterBuilder() {
+        return FILTERS;
+    }
+}
+
+// GET /api/products?name.like=spring&price.gte=10.00&price.lte=50.00&status.in=ACTIVE,DRAFT&page=0&size=20
+```
+
 ## Auditing
 
 - Extend `BaseAuditableEntity` only on entities that need `createdAt`, `updatedAt` (`Instant`), and a `@Version` field for optimistic locking.
@@ -210,7 +245,7 @@ public class DocumentService extends BaseServiceImpl<Document, DocumentDto, Long
 `ProblemDetailAutoConfiguration` registers `CrudProblemDetailExceptionHandler` by default. It returns RFC 9457 responses with content type `application/problem+json`.
 
 - `404 Not Found` when `EntityNotFoundException` is raised, including missing or soft-deleted resources on `PUT`, `PATCH`, and `DELETE`. `GET /{id}` also returns this body when the handler is active.
-- `400 Bad Request` for `MethodArgumentNotValidException` and `ConstraintViolationException`, with an `errors` property that maps each field to its message. Validation groups `OnCreate` and `OnUpdate` are reflected in those field errors.
+- `400 Bad Request` for `MethodArgumentNotValidException`, `ConstraintViolationException`, and `InvalidFilterException`, with an `errors` property that maps each field or filter parameter to its message. Validation groups `OnCreate` and `OnUpdate` are reflected in those field errors.
 - `409 Conflict` for `ObjectOptimisticLockingFailureException` (optimistic locking with `@Version`) and `DataIntegrityViolationException` (database constraints such as `UNIQUE`).
 
 Disable the handler with:

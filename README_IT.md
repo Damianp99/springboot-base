@@ -12,7 +12,7 @@ Altre lingue: [English](README.md), [Espanol](README_ES.md). Note di rilascio: [
 - Gruppi Bean Validation `OnCreate` e `OnUpdate` (estendono `Default`) cablati su `POST` e `PUT`
 - Mapping Entity/DTO tramite `EntityMapper` / `CrudEntityMapper`, con adapter ModelMapper predefinito
 - Paginazione REST con `Pageable`
-- Filtri dinamici tramite `BaseRepository` e `JpaSpecificationExecutor`
+- Filtri dinamici tramite `BaseRepository`, `JpaSpecificationExecutor` e `FilterSpecificationBuilder` con allowlist fail-closed su `GET /`
 - `BaseAuditableEntity` opzionale con timestamp di auditing e optimistic locking
 - Soft delete opt-in tramite `BaseSoftDeletableEntity`, con filtro automatico delle righe cancellate, `restore` e `hardDelete`
 - Gestione errori RFC 9457 opt-in con `ProblemDetail` (`application/problem+json`) per 404, 400 di validazione e 409 Conflict
@@ -98,6 +98,40 @@ public class ProductController
 - `BaseCrudServiceImpl` espone hook protetti intorno alla persistenza: `beforeCreate`/`afterCreate`, `beforeUpdate`/`afterUpdate`, `beforePatch`/`afterPatch`, `beforeDelete`/`afterDelete`.
 - `findAll(spec, pageable)` e `count(spec)` richiedono un repository che implementa `JpaSpecificationExecutor`, in genere `BaseRepository`.
 - L'auditing JPA e opt-in: abilita `@EnableJpaAuditing` oppure imposta `springboot-base.jpa.auditing.enabled=true`.
+## Filtri dinamici su GET /
+
+- Estendi `BaseRepository<E, ID>` per avere `JpaRepository` e `JpaSpecificationExecutor` nella stessa interfaccia.
+- Fai override di `protected FilterSpecificationBuilder<?> filterBuilder()` su `BaseCrudController` (o `BaseController`) per abilitare filtri dinamici sui query param di `GET /` senza modificare la firma pubblica `list(Pageable)`.
+- L'allowlist e fail-closed per default (`DisallowedFilterPolicy.REJECT`): accetta solo campi e operatori dichiarati e ignora i parametri standard di paginazione (`page`, `size`, `sort`). Con `.onDisallowed(DisallowedFilterPolicy.IGNORE)` i parametri non ammessi vengono ignorati.
+- Operatori supportati: `EQ` (`campo=val` o `campo.eq=val`), `LIKE` (`campo.like=val`, contains case-insensitive su `String`), `GT`, `GTE`, `LT`, `LTE`, `IN` (`campo.in=a,b` o ripetuto) e `BETWEEN` (`campo.between=min,max` o ripetuto).
+- Tipi supportati: `String`, `Long`, `Integer`, `BigDecimal`, `Double`, `Boolean`, `Instant`, `LocalDate`, `UUID` ed `Enum`.
+- Campi o operatori non consentiti e valori non convertibili lanciano `InvalidFilterException` (`400 Bad Request`, mappata come `application/problem+json` quando i problem details sono attivi).
+- Se `filterBuilder()` non viene sovrascritto, `GET /` rimane identico a prima (`service.findAll(pageable)`). Su entita `SoftDeletable`, `BaseCrudServiceImpl` compone sempre `notDeleted()` con ogni `Specification`, impedendo di esporre record soft-deleted.
+
+```java
+@RestController
+@RequestMapping("/api/products")
+public class ProductController
+        extends BaseCrudController<CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
+
+    private static final FilterSpecificationBuilder<Product> FILTERS =
+            FilterSpecificationBuilder.<Product>builder()
+                    .allow("name", String.class, FilterOperator.EQ, FilterOperator.LIKE)
+                    .allow("price", BigDecimal.class, FilterOperator.GTE, FilterOperator.LTE, FilterOperator.BETWEEN)
+                    .allow("status", ProductStatus.class, FilterOperator.EQ, FilterOperator.IN)
+                    .build();
+
+    public ProductController(ProductService service) {
+        super(service);
+    }
+
+    @Override
+    protected FilterSpecificationBuilder<?> filterBuilder() {
+        return FILTERS;
+    }
+}
+```
+
 ## Soft delete (opt-in)
 
 - Estendi `BaseSoftDeletableEntity` (che estende `BaseAuditableEntity` e implementa `SoftDeletable`) sulle entita che devono essere cancellate logicamente. La tabella deve avere le colonne nullable `deleted_at` e `deleted_by`.
