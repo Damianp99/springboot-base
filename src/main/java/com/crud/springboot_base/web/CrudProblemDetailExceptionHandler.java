@@ -1,5 +1,6 @@
 package com.crud.springboot_base.web;
 
+import com.crud.springboot_base.filter.InvalidFilterException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
@@ -37,8 +38,9 @@ import java.util.Map;
  * <p>Responses use {@code application/problem+json} and cover:
  * <ul>
  *   <li>{@code 404 Not Found} for {@link EntityNotFoundException}</li>
- *   <li>{@code 400 Bad Request} for {@link MethodArgumentNotValidException} and
- *   {@link ConstraintViolationException}, with an {@code errors} map of field to message</li>
+ *   <li>{@code 400 Bad Request} for {@link MethodArgumentNotValidException},
+ *   {@link ConstraintViolationException}, and {@link InvalidFilterException},
+ *   with an {@code errors} map of field or parameter to message</li>
  *   <li>{@code 409 Conflict} for {@link ObjectOptimisticLockingFailureException} and
  *   {@link DataIntegrityViolationException}</li>
  * </ul>
@@ -60,6 +62,19 @@ public class CrudProblemDetailExceptionHandler {
                 ? "Resource not found"
                 : ex.getMessage();
         return problem(HttpStatus.NOT_FOUND, "Not Found", detail, request, null);
+    }
+
+    @ExceptionHandler(InvalidFilterException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidFilter(InvalidFilterException ex,
+                                                             HttpServletRequest request) {
+        Map<String, String> errors = null;
+        if (ex.getParameter() != null && !ex.getParameter().isBlank()) {
+            errors = Map.of(ex.getParameter(), messageOf(ex.getReason()));
+        }
+        String detail = ex.getMessage() == null || ex.getMessage().isBlank()
+                ? "Invalid filter parameter"
+                : ex.getMessage();
+        return problem(HttpStatus.BAD_REQUEST, "Bad Request", detail, request, errors);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

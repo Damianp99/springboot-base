@@ -1,5 +1,6 @@
 package com.crud.springboot_base.controller;
 
+import com.crud.springboot_base.filter.FilterSpecificationBuilder;
 import com.crud.springboot_base.services.BaseCrudService;
 import com.crud.springboot_base.validation.OnCreate;
 import com.crud.springboot_base.validation.OnUpdate;
@@ -7,6 +8,7 @@ import com.crud.springboot_base.web.ProblemDetailsActivation;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -17,11 +19,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.Collections;
+import java.util.Map;
 
 /**
  * Generic REST CRUD controller supporting separated create, update, and response DTOs,
- * partial updates via {@code PATCH}, and Bean Validation groups ({@link OnCreate},
- * {@link OnUpdate}).
+ * partial updates via {@code PATCH}, Bean Validation groups ({@link OnCreate},
+ * {@link OnUpdate}), and optional allowlist-based dynamic query filtering on {@code GET /}.
  *
  * <p>Single-DTO consumers can continue extending {@link BaseController}.
  *
@@ -40,7 +48,53 @@ public abstract class BaseCrudController<CREATE_DTO, UPDATE_DTO, RESPONSE_DTO, I
 
     @GetMapping
     public Page<RESPONSE_DTO> list(Pageable pageable) {
-        return service.findAll(pageable);
+        Specification<?> spec = buildSpecification(currentQueryParameters());
+        if (spec == null) {
+            return service.findAll(pageable);
+        }
+        return service.findAll(spec, pageable);
+    }
+
+    /**
+     * Optional allowlist-based dynamic filter builder for {@code GET /}.
+     *
+     * <p>Returns {@code null} by default so {@code GET /} stays unfiltered and delegates
+     * directly to {@link BaseCrudService#findAll(Pageable)}. Override this method to
+     * expose typed query parameter filters on {@code GET /}.
+     *
+     * @return filter builder, or {@code null} to disable dynamic filtering
+     */
+    protected FilterSpecificationBuilder<?> filterBuilder() {
+        return null;
+    }
+
+    /**
+     * Builds the {@link Specification} applied by {@code GET /} from the current HTTP
+     * request query parameters.
+     *
+     * <p>By default, delegates to {@link #filterBuilder()} when non-null and returns
+     * {@code null} otherwise. Override this method when custom specification composition
+     * is needed beyond {@link FilterSpecificationBuilder}.
+     *
+     * @param queryParameters query parameters from the current HTTP request (never {@code null})
+     * @return specification to pass to {@link BaseCrudService#findAll(Specification, Pageable)},
+     * or {@code null} to fall back to {@link BaseCrudService#findAll(Pageable)}
+     */
+    protected Specification<?> buildSpecification(Map<String, String[]> queryParameters) {
+        FilterSpecificationBuilder<?> builder = filterBuilder();
+        if (builder == null) {
+            return null;
+        }
+        return builder.build(queryParameters);
+    }
+
+    private Map<String, String[]> currentQueryParameters() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes servletAttributes) {
+            Map<String, String[]> parameterMap = servletAttributes.getRequest().getParameterMap();
+            return parameterMap != null ? parameterMap : Collections.emptyMap();
+        }
+        return Collections.emptyMap();
     }
 
     @GetMapping("/{id}")
