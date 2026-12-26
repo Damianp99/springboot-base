@@ -1,5 +1,6 @@
 package com.crud.springboot_base.web;
 
+import com.crud.springboot_base.filter.InvalidFilterException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -76,6 +77,40 @@ class CrudProblemDetailExceptionHandlerTest {
 
         assertProblem(response, HttpStatus.BAD_REQUEST, "Bad Request", "Validation failed", "/api/items");
         assertThat(errors(response)).containsKey("name");
+    }
+
+    @Test
+    void mapsInvalidFilterTo400WithParameterError() {
+        InvalidFilterException ex = new InvalidFilterException("price.gte", "Invalid BigDecimal value: 'abc'");
+
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidFilter(ex, new MockHttpServletRequest("GET", "/api/items"));
+
+        assertProblem(
+                response,
+                HttpStatus.BAD_REQUEST,
+                "Bad Request",
+                "Invalid filter 'price.gte': Invalid BigDecimal value: 'abc'",
+                "/api/items"
+        );
+        assertThat(errors(response)).containsEntry("price.gte", "Invalid BigDecimal value: 'abc'");
+    }
+
+    @Test
+    void mapsInvalidFilterWithoutParameterTo400WithoutErrorsMap() {
+        InvalidFilterException ex = new InvalidFilterException(null, " ");
+
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidFilter(ex, new MockHttpServletRequest("GET", "/api/items"));
+
+        assertProblem(
+                response,
+                HttpStatus.BAD_REQUEST,
+                "Bad Request",
+                "Invalid filter parameter",
+                "/api/items"
+        );
+        assertThat(response.getBody().getProperties()).isNull();
     }
 
     @Test
