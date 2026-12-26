@@ -1,19 +1,18 @@
 package com.crud.springboot_base.services.impl;
 
 import com.crud.springboot_base.mapper.EntityMapper;
-import com.crud.springboot_base.mapper.ModelMapperEntityMapper;
 import com.crud.springboot_base.services.BaseService;
-import org.modelmapper.ModelMapper;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
  * Generic single-DTO CRUD service that maps entities through {@link EntityMapper}
  * and exposes no-op lifecycle hooks for subclass customization.
  *
- * <p>Existing consumers can keep injecting {@link ModelMapper}. The legacy
- * constructor wraps that mapper in {@link ModelMapperEntityMapper}. New code
- * can inject an {@link EntityMapper} directly, including MapStruct mappers.
- * For separated create, update, and response DTOs, extend
+ * <p>The service depends only on {@link EntityMapper}, so any mapping library
+ * can be used by passing an implementation of that interface, including
+ * MapStruct or hand-written mappers.
+ *
+ * <p>For separated create, update, and response DTOs, extend
  * {@link BaseCrudServiceImpl}.
  *
  * @param <T> entity type
@@ -27,23 +26,7 @@ public abstract class BaseServiceImpl<T, DTO, ID>
     protected final EntityMapper<T, DTO> entityMapper;
 
     /**
-     * Backward-compatible constructor that wraps {@link ModelMapper} in the
-     * default {@link EntityMapper} adapter.
-     *
-     * @param repository JPA repository
-     * @param mapper ModelMapper instance
-     * @param entityClass entity class
-     * @param dtoClass DTO class
-     */
-    protected BaseServiceImpl(JpaRepository<T, ID> repository,
-                              ModelMapper mapper,
-                              Class<T> entityClass,
-                              Class<DTO> dtoClass) {
-        this(repository, new ModelMapperEntityMapper<>(mapper, entityClass, dtoClass), entityClass, dtoClass);
-    }
-
-    /**
-     * Constructor for MapStruct or other custom {@link EntityMapper} implementations.
+     * Creates the service with the {@link EntityMapper} used for every DTO conversion.
      *
      * @param repository JPA repository
      * @param entityMapper mapper used by CRUD operations

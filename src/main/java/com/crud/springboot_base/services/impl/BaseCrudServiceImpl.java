@@ -2,12 +2,10 @@ package com.crud.springboot_base.services.impl;
 
 import com.crud.springboot_base.entity.SoftDeletable;
 import com.crud.springboot_base.mapper.CrudEntityMapper;
-import com.crud.springboot_base.mapper.ModelMapperCrudEntityMapper;
 import com.crud.springboot_base.repository.SoftDeleteSpecifications;
 import com.crud.springboot_base.services.BaseCrudService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
-import org.modelmapper.ModelMapper;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
 import org.springframework.data.auditing.DateTimeProvider;
@@ -22,11 +20,12 @@ import org.springframework.util.ReflectionUtils;
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.time.temporal.TemporalAccessor;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Generic CRUD service supporting separated create, update, and response DTO types,
- * mapping through {@link CrudEntityMapper}, partial updates via {@link #patch},
+ * mapping through {@link CrudEntityMapper} only, partial updates via {@link #patch},
  * and no-op lifecycle hooks for subclass customization.
  *
  * <p>Soft deletion is opt-in per entity type. When {@code T} implements
@@ -50,12 +49,6 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
 
     protected final JpaRepository<T, ID> repository;
 
-    /**
-     * ModelMapper reference when constructed with {@link ModelMapper} or a
-     * {@link ModelMapperCrudEntityMapper}; {@code null} when a custom mapper
-     * is supplied without an underlying ModelMapper.
-     */
-    protected final ModelMapper mapper;
     protected final CrudEntityMapper<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DTO> crudMapper;
     private final Class<T> entityClass;
     private final boolean softDeletable;
@@ -63,30 +56,23 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
     private AuditorAware<?> auditorAware;
     private DateTimeProvider dateTimeProvider;
 
-    protected BaseCrudServiceImpl(JpaRepository<T, ID> repository,
-                                  ModelMapper mapper,
-                                  Class<T> entityClass,
-                                  Class<RESPONSE_DTO> responseDtoClass) {
-        this(repository,
-                mapper,
-                new ModelMapperCrudEntityMapper<>(mapper, entityClass, responseDtoClass),
-                entityClass);
-    }
-
+    /**
+     * Creates the service with the mapper used for every DTO conversion.
+     *
+     * <p>This class depends only on {@link CrudEntityMapper}, so any mapping library
+     * can be used by passing an implementation of that interface.
+     *
+     * @param repository JPA repository
+     * @param crudMapper mapper used by CRUD operations, must not be {@code null}
+     * @param entityClass entity class
+     * @param responseDtoClass response DTO class, kept for signature compatibility
+     */
     protected BaseCrudServiceImpl(JpaRepository<T, ID> repository,
                                   CrudEntityMapper<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DTO> crudMapper,
                                   Class<T> entityClass,
                                   Class<RESPONSE_DTO> responseDtoClass) {
-        this(repository, resolveModelMapper(crudMapper), crudMapper, entityClass);
-    }
-
-    private BaseCrudServiceImpl(JpaRepository<T, ID> repository,
-                                ModelMapper mapper,
-                                CrudEntityMapper<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DTO> crudMapper,
-                                Class<T> entityClass) {
         this.repository = repository;
-        this.mapper = mapper;
-        this.crudMapper = crudMapper;
+        this.crudMapper = Objects.requireNonNull(crudMapper, "crudMapper must not be null");
         this.entityClass = entityClass;
         this.softDeletable = SoftDeletable.class.isAssignableFrom(entityClass);
     }
@@ -119,13 +105,6 @@ public abstract class BaseCrudServiceImpl<T, CREATE_DTO, UPDATE_DTO, RESPONSE_DT
      */
     protected boolean isSoftDeletable() {
         return softDeletable;
-    }
-
-    private static ModelMapper resolveModelMapper(CrudEntityMapper<?, ?, ?, ?> crudMapper) {
-        if (crudMapper instanceof ModelMapperCrudEntityMapper<?, ?, ?, ?> modelMapperAdapter) {
-            return modelMapperAdapter.getModelMapper();
-        }
-        return null;
     }
 
     @Override
