@@ -44,8 +44,7 @@ class ModelMapperAbsenceAutoConfigurationTest {
                     assertThat(context).hasSingleBean(SingleDtoCatalogItemService.class);
 
                     CatalogItemCrudService service = context.getBean(CatalogItemCrudService.class);
-                    assertThat(service.exposedModelMapper()).isNull();
-                    assertThat(service.exposedCrudMapper())
+                                assertThat(service.exposedCrudMapper())
                             .isSameAs(context.getBean(CatalogItemMapStructStyleMapper.class));
 
                     SingleDtoCatalogItemService singleDtoService =
@@ -137,10 +136,6 @@ class ModelMapperAbsenceAutoConfigurationTest {
         CatalogItemCrudService(CatalogItemRepository repository,
                                CrudEntityMapper<CatalogItem, CatalogItemDto, CatalogItemDto, CatalogItemDto> mapper) {
             super(repository, mapper, CatalogItem.class, CatalogItemDto.class);
-        }
-
-        Object exposedModelMapper() {
-            return mapper;
         }
 
         CrudEntityMapper<CatalogItem, CatalogItemDto, CatalogItemDto, CatalogItemDto> exposedCrudMapper() {

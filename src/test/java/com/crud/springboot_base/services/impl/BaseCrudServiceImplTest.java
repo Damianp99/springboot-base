@@ -1,6 +1,8 @@
 package com.crud.springboot_base.services.impl;
 
 import com.crud.springboot_base.mapper.CrudEntityMapper;
+import com.crud.springboot_base.mapper.ModelMapperCrudEntityMapper;
+import com.crud.springboot_base.mapper.ModelMapperEntityMapper;
 import com.crud.springboot_base.services.BaseCrudService;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,7 +44,8 @@ class BaseCrudServiceImplTest {
     @BeforeEach
     void setUp() {
         modelMapper = new ModelMapper();
-        service = new SeparatedAccountService(repository, modelMapper);
+        service = new SeparatedAccountService(repository,
+                new ModelMapperCrudEntityMapper<>(modelMapper, AccountEntity.class, AccountResponseDto.class));
     }
 
     @Nested
@@ -139,7 +142,8 @@ class BaseCrudServiceImplTest {
 
         @Test
         void singleDtoBaseServiceImplSupportsPatchWithBackwardCompatibility() {
-            SingleDtoService singleService = new SingleDtoService(repository, modelMapper);
+            SingleDtoService singleService = new SingleDtoService(repository,
+                    new ModelMapperEntityMapper<>(modelMapper, AccountEntity.class, AccountResponseDto.class));
             AccountEntity existing = new AccountEntity(11L, "Legacy", "legacy@example.com");
             when(repository.findById(11L)).thenReturn(Optional.of(existing));
             when(repository.save(same(existing))).thenReturn(existing);
@@ -153,7 +157,7 @@ class BaseCrudServiceImplTest {
     }
 
     @Test
-    void customCrudEntityMapperConstructorLeavesModelMapperFieldNull() {
+    void customCrudEntityMapperConstructorKeepsSuppliedMapper() {
         CrudEntityMapper<AccountEntity, CreateAccountDto, UpdateAccountDto, AccountResponseDto> customMapper =
                 new CrudEntityMapper<>() {
                     @Override
@@ -173,7 +177,7 @@ class BaseCrudServiceImplTest {
                     }
                 };
         CustomMapperAccountService customService = new CustomMapperAccountService(repository, customMapper);
-        assertThat(customService.mapper).isNull();
+        assertThat(customService.crudMapper).isSameAs(customMapper);
 
         AccountEntity existing = new AccountEntity(2L, "Init", "init@example.com");
         when(repository.findById(2L)).thenReturn(Optional.of(existing));
@@ -233,7 +237,9 @@ class BaseCrudServiceImplTest {
         private final List<String> events = new ArrayList<>();
         private boolean failBeforePatch;
 
-        private SeparatedAccountService(JpaRepository<AccountEntity, Long> repository, ModelMapper mapper) {
+        private SeparatedAccountService(
+                JpaRepository<AccountEntity, Long> repository,
+                ModelMapperCrudEntityMapper<AccountEntity, CreateAccountDto, UpdateAccountDto, AccountResponseDto> mapper) {
             super(repository, mapper, AccountEntity.class, AccountResponseDto.class);
         }
 
@@ -282,7 +288,8 @@ class BaseCrudServiceImplTest {
     }
 
     private static class SingleDtoService extends BaseServiceImpl<AccountEntity, AccountResponseDto, Long> {
-        private SingleDtoService(JpaRepository<AccountEntity, Long> repository, ModelMapper mapper) {
+        private SingleDtoService(JpaRepository<AccountEntity, Long> repository,
+                                 ModelMapperEntityMapper<AccountEntity, AccountResponseDto> mapper) {
             super(repository, mapper, AccountEntity.class, AccountResponseDto.class);
         }
     }

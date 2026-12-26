@@ -21,12 +21,14 @@ class BaseServiceImplMapperWiringTest {
     private JpaRepository<TestEntity, Long> repository;
 
     @Test
-    void modelMapperConstructorWrapsDefaultEntityMapperAndKeepsLegacyField() {
+    void modelMapperAdapterIsUsedWhenPassedAsEntityMapper() {
         ModelMapper modelMapper = new ModelMapper();
-        LegacyService service = new LegacyService(repository, modelMapper);
+        ModelMapperEntityMapper<TestEntity, TestDto> adapter =
+                new ModelMapperEntityMapper<>(modelMapper, TestEntity.class, TestDto.class);
+        LegacyService service = new LegacyService(repository, adapter);
 
-        assertThat(service.mapper).isSameAs(modelMapper);
-        assertThat(service.entityMapper).isInstanceOf(ModelMapperEntityMapper.class);
+        assertThat(service.entityMapper).isSameAs(adapter);
+        assertThat(service.crudMapper).isSameAs(adapter);
         assertThat(((ModelMapperEntityMapper<?, ?>) service.entityMapper).getModelMapper()).isSameAs(modelMapper);
     }
 
@@ -54,25 +56,26 @@ class BaseServiceImplMapperWiringTest {
 
         Optional<TestDto> result = service.findById(4L);
 
-        assertThat(service.mapper).isNull();
         assertThat(service.entityMapper).isSameAs(customMapper);
+        assertThat(service.crudMapper).isSameAs(customMapper);
         assertThat(result).isPresent();
         assertThat(result.get().getName()).isEqualTo("custom");
     }
 
     @Test
-    void entityMapperConstructorKeepsModelMapperWhenAdapterIsUsed() {
+    void entityMapperConstructorKeepsModelMapperAdapterAsIs() {
         ModelMapper modelMapper = new ModelMapper();
         ModelMapperEntityMapper<TestEntity, TestDto> adapter =
                 new ModelMapperEntityMapper<>(modelMapper, TestEntity.class, TestDto.class);
         CustomService service = new CustomService(repository, adapter);
 
-        assertThat(service.mapper).isSameAs(modelMapper);
         assertThat(service.entityMapper).isSameAs(adapter);
+        assertThat(adapter.getModelMapper()).isSameAs(modelMapper);
     }
 
     private static class LegacyService extends BaseServiceImpl<TestEntity, TestDto, Long> {
-        private LegacyService(JpaRepository<TestEntity, Long> repository, ModelMapper mapper) {
+        private LegacyService(JpaRepository<TestEntity, Long> repository,
+                              ModelMapperEntityMapper<TestEntity, TestDto> mapper) {
             super(repository, mapper, TestEntity.class, TestDto.class);
         }
     }

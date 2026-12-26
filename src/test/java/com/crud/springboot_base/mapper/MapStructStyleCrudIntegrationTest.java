@@ -78,7 +78,6 @@ class MapStructStyleCrudIntegrationTest {
 
         assertThat(created.getId()).isEqualTo(1L);
         assertThat(created.getName()).isEqualTo("Laptop");
-        assertThat(service.exposedModelMapper()).isNull();
         assertThat(service.exposedCrudMapper()).isSameAs(mapper);
 
         CatalogItemDto updated = service.update(1L, new CatalogItemDto(null, "Notebook", "computers"));
@@ -102,7 +101,6 @@ class MapStructStyleCrudIntegrationTest {
         assertThat(created.getId()).isEqualTo(1L);
         assertThat(created.getName()).isEqualTo("Phone");
         assertThat(singleDtoService.exposedEntityMapper()).isSameAs(mapper);
-        assertThat(singleDtoService.exposedModelMapper()).isNull();
     }
 
     @Test
@@ -189,10 +187,6 @@ class MapStructStyleCrudIntegrationTest {
             super(repository, mapper, CatalogItem.class, CatalogItemDto.class);
         }
 
-        Object exposedModelMapper() {
-            return mapper;
-        }
-
         CrudEntityMapper<CatalogItem, CatalogItemDto, CatalogItemDto, CatalogItemDto> exposedCrudMapper() {
             return crudMapper;
         }
@@ -205,10 +199,6 @@ class MapStructStyleCrudIntegrationTest {
 
         EntityMapper<CatalogItem, CatalogItemDto> exposedEntityMapper() {
             return entityMapper;
-        }
-
-        Object exposedModelMapper() {
-            return mapper;
         }
     }
 

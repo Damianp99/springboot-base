@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import com.crud.springboot_base.mapper.ModelMapperEntityMapper;
 import org.modelmapper.ModelMapper;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -45,8 +46,9 @@ class BaseServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new TestService(repository, mapper);
-        fieldOnlyService = new FieldOnlyService(fieldOnlyRepository, mapper);
+        service = new TestService(repository, new ModelMapperEntityMapper<>(mapper, TestEntity.class, TestDto.class));
+        fieldOnlyService = new FieldOnlyService(fieldOnlyRepository,
+                new ModelMapperEntityMapper<>(mapper, FieldOnlyEntity.class, TestDto.class));
     }
 
     @Nested
@@ -251,7 +253,7 @@ class BaseServiceImplTest {
     }
 
     private static class TestService extends BaseServiceImpl<TestEntity, TestDto, Long> {
-        private TestService(JpaRepository<TestEntity, Long> repository, ModelMapper mapper) {
+        private TestService(JpaRepository<TestEntity, Long> repository, ModelMapperEntityMapper<TestEntity, TestDto> mapper) {
             super(repository, mapper, TestEntity.class, TestDto.class);
         }
     }
@@ -305,7 +307,7 @@ class BaseServiceImplTest {
     }
 
     private static class FieldOnlyService extends BaseServiceImpl<FieldOnlyEntity, TestDto, Long> {
-        private FieldOnlyService(JpaRepository<FieldOnlyEntity, Long> repository, ModelMapper mapper) {
+        private FieldOnlyService(JpaRepository<FieldOnlyEntity, Long> repository, ModelMapperEntityMapper<FieldOnlyEntity, TestDto> mapper) {
             super(repository, mapper, FieldOnlyEntity.class, TestDto.class);
         }
     }
