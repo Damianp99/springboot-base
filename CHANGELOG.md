@@ -11,9 +11,12 @@
 - `ModelMapperConfig` and `EntityMapperAutoConfiguration` back off when `ModelMapper` is absent, thanks to `@ConditionalOnClass(ModelMapper.class)`.
 - MapStruct mappers declared with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the existing `BaseCrudServiceImpl` and `BaseServiceImpl` constructors.
 - Auto-configuration tests with `FilteredClassLoader(ModelMapper.class)`, plus unit and MockMvc coverage for a MapStruct-style mapper wired into `BaseCrudServiceImpl`, `BaseServiceImpl`, and `BaseCrudController`.
+- Compile-time test that compiles consumer subclasses of `BaseCrudServiceImpl` and `BaseServiceImpl` with a MapStruct-style mapper using `ToolProvider.getSystemJavaCompiler()` and a classpath without the ModelMapper jar.
 
 ### Changed
-- Existing ModelMapper constructors and the default ModelMapper adapter stay available when ModelMapper is on the classpath.
+- `BaseCrudServiceImpl` and `BaseServiceImpl` are fully decoupled from ModelMapper at compile time and at runtime. The `protected final ModelMapper mapper` field, `resolveModelMapper(...)`, and the constructors that took `ModelMapper` were removed. Both classes now take only a `CrudEntityMapper` or an `EntityMapper`.
+- ModelMapper stays available as an opt-in adapter: pass `new ModelMapperCrudEntityMapper<>(mapper, entityClass, responseDtoClass)` to `BaseCrudServiceImpl` or `new ModelMapperEntityMapper<>(mapper, entityClass, dtoClass)` to `BaseServiceImpl`. `ModelMapperConfig`, `EntityMapperAutoConfiguration`, and `ModelMapperEntityMapperFactory` are unchanged.
+- Migration: subclasses that passed a `ModelMapper` to `super(...)` must wrap it in one of those adapters, and subclasses that read the removed `mapper` field must keep their own `ModelMapper` reference or call `getModelMapper()` on the adapter.
 
 ### Added
 - Opt-in RFC 9457 error handling through `CrudProblemDetailExceptionHandler` and `ProblemDetailAutoConfiguration`, registered in `AutoConfiguration.imports` and enabled by default.

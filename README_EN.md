@@ -47,7 +47,8 @@ public interface UserRepository extends BaseRepository<User, Long> {
 @Service
 public class UserService extends BaseServiceImpl<User, UserDTO, Long> {
     public UserService(UserRepository repository, ModelMapper mapper) {
-        super(repository, mapper, User.class, UserDTO.class);
+        super(repository, new ModelMapperEntityMapper<>(mapper, User.class, UserDTO.class),
+                User.class, UserDTO.class);
     }
 }
 
@@ -69,7 +70,9 @@ When create, update, and response contracts differ, extend `BaseCrudServiceImpl`
 public class ProductService
         extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
     public ProductService(ProductRepository repository, ModelMapper mapper) {
-        super(repository, mapper, Product.class, ProductResponseDto.class);
+        super(repository,
+                new ModelMapperCrudEntityMapper<>(mapper, Product.class, ProductResponseDto.class),
+                Product.class, ProductResponseDto.class);
     }
 }
 
@@ -122,11 +125,12 @@ public class ProductController
 - `ModelMapperConfig` and `EntityMapperAutoConfiguration` are annotated with `@ConditionalOnClass(ModelMapper.class)`. When `ModelMapper` is absent, those auto-configurations back off and the application starts without ModelMapper beans.
 - `ModelMapperConfig` registers a `ModelMapper` bean (field matching, private field access, `STRICT` matching strategy) unless the application already defines one.
 - `EntityMapperAutoConfiguration` registers a `ModelMapperEntityMapperFactory` as `EntityMapperFactory` unless the application provides its own.
-- `BaseServiceImpl` accepts either `ModelMapper` or a custom `EntityMapper<T, DTO>` (for example MapStruct). `BaseCrudServiceImpl` accepts either `ModelMapper` or a custom `CrudEntityMapper<T, C, U, R>`.
+- `BaseServiceImpl` and `BaseCrudServiceImpl` depend only on `EntityMapper` and `CrudEntityMapper`. They no longer declare a `ModelMapper` field or a constructor that takes `ModelMapper`, so they compile and run without `org.modelmapper` on the classpath.
 - `CrudEntityMapper` defines `toDto`, `toEntity`, `updateEntity`, and default `patchEntity`.
-- A MapStruct mapper generated with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the existing service constructors. No `ModelMapper` bean and no ModelMapper-backed `EntityMapperFactory` are required.
+- A MapStruct mapper generated with `@Mapper(componentModel = "spring")` can implement `CrudEntityMapper` or `EntityMapper` and be injected into the service constructors. No `ModelMapper` bean and no ModelMapper-backed `EntityMapperFactory` are required.
 - Applications that keep the default ModelMapper adapter should declare `org.modelmapper:modelmapper` themselves, because the dependency is optional.
-- The legacy constructors still mention `ModelMapper` in their signatures, so the compiler may need `ModelMapper` on the compile classpath when it compiles a subclass of `BaseServiceImpl` or `BaseCrudServiceImpl`. Runtime startup and MapStruct wiring do not need `ModelMapper` when the service uses a custom mapper.
+- To use the default ModelMapper adapter, wrap the injected `ModelMapper` in `ModelMapperEntityMapper` (single DTO) or `ModelMapperCrudEntityMapper` (separated DTOs), as shown in the quick start. An `EntityMapperFactory` bean can also create these adapters with `create(...)` or `createCrud(...)`.
+- Migration for existing ModelMapper users: a subclass that called `super(repository, mapper, Entity.class, Dto.class)` with a `ModelMapper` must now wrap it, for example `super(repository, new ModelMapperEntityMapper<>(mapper, Entity.class, Dto.class), Entity.class, Dto.class)`. For `BaseCrudServiceImpl`, use `new ModelMapperCrudEntityMapper<>(mapper, Entity.class, ResponseDto.class)`. A subclass that read the removed `protected final ModelMapper mapper` field should keep its own reference to the injected `ModelMapper`, or read it from the adapter with `getModelMapper()`.
 
 MapStruct example for separated DTOs:
 
@@ -230,7 +234,8 @@ public class Document extends BaseSoftDeletableEntity {
 public class DocumentService extends BaseServiceImpl<Document, DocumentDto, Long> {
     public DocumentService(DocumentRepository repository, ModelMapper mapper,
                            AuditorAware<String> auditorAware) {
-        super(repository, mapper, Document.class, DocumentDto.class);
+        super(repository, new ModelMapperEntityMapper<>(mapper, Document.class, DocumentDto.class),
+                Document.class, DocumentDto.class);
         setAuditorAware(auditorAware);
     }
 }

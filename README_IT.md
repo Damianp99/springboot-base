@@ -43,7 +43,8 @@ public interface UserRepository extends BaseRepository<User, Long> {
 @Service
 public class UserService extends BaseServiceImpl<User, UserDTO, Long> {
     public UserService(UserRepository repository, ModelMapper mapper) {
-        super(repository, mapper, User.class, UserDTO.class);
+        super(repository, new ModelMapperEntityMapper<>(mapper, User.class, UserDTO.class),
+                User.class, UserDTO.class);
     }
 }
 
@@ -65,7 +66,9 @@ Quando i contratti di creazione, aggiornamento e risposta sono distinti, estendi
 public class ProductService
         extends BaseCrudServiceImpl<Product, CreateProductDto, UpdateProductDto, ProductResponseDto, Long> {
     public ProductService(ProductRepository repository, ModelMapper mapper) {
-        super(repository, mapper, Product.class, ProductResponseDto.class);
+        super(repository,
+                new ModelMapperCrudEntityMapper<>(mapper, Product.class, ProductResponseDto.class),
+                Product.class, ProductResponseDto.class);
     }
 }
 
@@ -165,11 +168,12 @@ Se e disattivato, `GET /{id}` mantiene il precedente `404` con corpo vuoto. L'au
 - `ModelMapperConfig` e `EntityMapperAutoConfiguration` sono annotate con `@ConditionalOnClass(ModelMapper.class)`. Se `ModelMapper` non e nel classpath, queste auto-configurazioni si ritirano e l'applicazione parte senza bean ModelMapper.
 - `ModelMapperConfig` registra un bean `ModelMapper` (field matching, accesso ai campi privati, strategia `STRICT`) se l'applicazione non ne definisce gia uno.
 - `EntityMapperAutoConfiguration` registra `ModelMapperEntityMapperFactory` come `EntityMapperFactory` se l'applicazione non ne fornisce una propria.
-- `BaseServiceImpl` accetta `ModelMapper` oppure un `EntityMapper<T, DTO>` personalizzato (per esempio MapStruct). `BaseCrudServiceImpl` accetta `ModelMapper` oppure un `CrudEntityMapper<T, C, U, R>` personalizzato.
+- `BaseServiceImpl` e `BaseCrudServiceImpl` dipendono solo da `EntityMapper` e `CrudEntityMapper`. Non dichiarano piu un campo `ModelMapper` ne un costruttore che riceve `ModelMapper`, quindi compilano e funzionano anche senza `org.modelmapper` nel classpath.
 - `CrudEntityMapper` definisce `toDto`, `toEntity`, `updateEntity` e il `patchEntity` predefinito.
-- Un mapper MapStruct generato con `@Mapper(componentModel = "spring")` puo implementare `CrudEntityMapper` o `EntityMapper` ed essere iniettato nei costruttori esistenti del service. Non servono un bean `ModelMapper` ne una `EntityMapperFactory` basata su ModelMapper.
+- Un mapper MapStruct generato con `@Mapper(componentModel = "spring")` puo implementare `CrudEntityMapper` o `EntityMapper` ed essere iniettato nei costruttori del service. Non servono un bean `ModelMapper` ne una `EntityMapperFactory` basata su ModelMapper.
 - Le applicazioni che usano l'adapter ModelMapper predefinito devono dichiarare `org.modelmapper:modelmapper`, perche la dipendenza e opzionale.
-- I costruttori legacy citano ancora `ModelMapper` nelle firme, quindi il compilatore puo richiedere `ModelMapper` nel classpath di compilazione quando compila una sottoclasse di `BaseServiceImpl` o `BaseCrudServiceImpl`. L'avvio a runtime e il collegamento MapStruct non richiedono `ModelMapper` quando il service usa un mapper personalizzato.
+- Per usare l'adapter ModelMapper predefinito, avvolgi il `ModelMapper` iniettato in `ModelMapperEntityMapper` (DTO singolo) o in `ModelMapperCrudEntityMapper` (DTO separati), come nel quick start. Anche un bean `EntityMapperFactory` puo creare questi adapter con `create(...)` o `createCrud(...)`.
+- Migrazione per chi usa gia ModelMapper: una sottoclasse che chiamava `super(repository, mapper, Entity.class, Dto.class)` con un `ModelMapper` ora deve avvolgerlo, per esempio `super(repository, new ModelMapperEntityMapper<>(mapper, Entity.class, Dto.class), Entity.class, Dto.class)`. Per `BaseCrudServiceImpl` usa `new ModelMapperCrudEntityMapper<>(mapper, Entity.class, ResponseDto.class)`. Una sottoclasse che leggeva il campo rimosso `protected final ModelMapper mapper` deve tenere un proprio riferimento al `ModelMapper` iniettato, oppure leggerlo dall'adapter con `getModelMapper()`.
 
 Esempio MapStruct con DTO separati:
 
