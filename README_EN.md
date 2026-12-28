@@ -1,6 +1,8 @@
 # Spring CRUD Base
 
-A lightweight Java 21 library for standardized CRUD logic in Spring Boot 3.5.3 applications. It provides generic controller and service layers (both single-DTO and separated Create/Update/Response DTOs), partial updates via PATCH, Bean Validation groups (`OnCreate`, `OnUpdate`), entity and DTO mapping, pagination, specification filtering, optional JPA auditing, opt-in soft delete, and lifecycle hooks.
+[![CI](https://github.com/Damianp99/springboot-base/actions/workflows/build.yml/badge.svg)](https://github.com/Damianp99/springboot-base/actions/workflows/build.yml)
+
+A lightweight Java 21 library for standardized CRUD logic in Spring Boot 3.5.16 applications. It provides generic controller and service layers (both single-DTO and separated Create/Update/Response DTOs), partial updates via PATCH, Bean Validation groups (`OnCreate`, `OnUpdate`), entity and DTO mapping, pagination, specification filtering, optional JPA auditing, opt-in soft delete, and lifecycle hooks.
 
 Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release notes: [CHANGELOG](CHANGELOG.md).
 
@@ -22,7 +24,7 @@ Other languages: [Italiano](README_IT.md), [Espanol](README_ES.md). Release note
 ## Requirements
 
 - Java 21
-- Spring Boot 3.5.3
+- Spring Boot 3.5.16
 - Spring Data JPA, Spring Web, and Bean Validation (pulled in by the library)
 - ModelMapper 3.1.1, optional. Required only when the application uses the default ModelMapper adapter
 
